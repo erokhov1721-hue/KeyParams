@@ -1299,7 +1299,7 @@ def _investor_summary_table_block(table, styles, page_width, show_total=True):
 
     group_row = [
         Paragraph("Объект", styles["head"]),
-        Paragraph("Общая площадь, м²", styles["subhead_right"]),
+        Paragraph("Площадь по СП, м²", styles["subhead_right"]),
     ]
     subhead_row = ["", ""]
     for title, head_style, _color in _INVESTOR_SUMMARY_GROUPS:

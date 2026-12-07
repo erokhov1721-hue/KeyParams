@@ -674,8 +674,8 @@ def test_the_investor_summary_pdf_has_the_total_area_column():
 
     text = "\n".join(_page_texts(pdf_export.build_investor_summary_pdf(table)))
 
-    # The header wraps in the narrow column: «Общая» / «площадь, м²».
-    assert "площадь, м²" in text
+    # The header wraps in the narrow column: «Площадь по» / «СП, м²».
+    assert "СП, м²" in text
     assert "Объект А 141 823" in text
 
 

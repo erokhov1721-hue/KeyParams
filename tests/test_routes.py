@@ -5123,7 +5123,7 @@ def test_investor_summary_has_a_total_area_column_before_the_estimate(tmp_path):
     body = client.get("/investors").get_data(as_text=True)
 
     head = body[body.index('id="investor-summary-table"'):]
-    assert head.index("Общая площадь") < head.index("Смета")
+    assert head.index("Площадь по СП, м²") < head.index("Смета")
     assert "141 823" in head
 
 
