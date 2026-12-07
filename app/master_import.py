@@ -133,28 +133,44 @@ def _clean_text(value):
     return text or None
 
 
-_CLASS_KEYWORD_RE = re.compile(
-    r"бизнес|премиум|комфорт|эконом|элит|делюкс|prime|класс а|класс б", re.IGNORECASE,
-)
 _BUSINESS_PREMIUM_RE = re.compile(BUSINESS_PREMIUM_TOKEN, re.IGNORECASE)
 _CLASS_CANONICAL = {option.lower(): option for option in BUILDING_CLASS_OPTIONS}
+# «Жилая недвижимость (Бизнес)» — класс жилья стоит в скобках.
+_RESIDENTIAL_RE = re.compile(r"^жил\w*\s+недвижимость\s*\((.+)\)$", re.IGNORECASE)
+# Подпись самой строки — «Класс здания» — в колонке объекта классом не считается.
+# Школы и детсады в файле записаны по-разному — с «(СОУ) государственные» и
+# без; это один класс, и пишется он одним, коротким названием.
+SOCIAL_CLASS = "Социальные общеобразовательные учреждения"
+_CLASS_ROW_LABEL = "класс здания"
+
+
+def _canonical_class(text):
+    """То же слово в написании ``BUILDING_CLASS_OPTIONS`` («бизнес-премиум»
+    → «Бизнес - Премиум»), или сам текст, если такого класса в списке нет."""
+    if _BUSINESS_PREMIUM_RE.fullmatch(text):
+        return _CLASS_CANONICAL.get("бизнес - премиум", "Бизнес - Премиум")
+    return _CLASS_CANONICAL.get(text.lower(), text)
 
 
 def normalize_building_class(text):
-    """Best-effort match of free text like "Жилая недвижимость (Бизнес)" or
-    "Офисная недвижимость (класс Prime)" onto one of
-    ``BUILDING_CLASS_OPTIONS``. None if nothing recognisable is in there —
-    a class outside that vocabulary is left for manual entry rather than
-    guessed at.
+    """Класс объекта из ячейки сводного файла — так, как он там записан.
+
+    У жилья берётся только то, что в скобках: «Жилая недвижимость
+    (Бизнес)» → «Бизнес»; класс, записанный одним словом, остаётся собой.
+    Всё остальное — офисы, склады — пишется целиком: «Офисная недвижимость
+    (класс А)», «Складская недвижимость». Соцобъекты — одним названием,
+    «Социальные общеобразовательные учреждения», с каким бы уточнением
+    они ни стояли в файле. Пустая ячейка — None.
     """
-    if not text:
+    text = _clean_text(text)
+    if not text or text.lower() == _CLASS_ROW_LABEL:
         return None
-    if _BUSINESS_PREMIUM_RE.search(text):
-        return _CLASS_CANONICAL.get("бизнес - премиум", "Бизнес - Премиум")
-    match = _CLASS_KEYWORD_RE.search(text)
-    if not match:
-        return None
-    return _CLASS_CANONICAL.get(match.group(0).lower())
+    match = _RESIDENTIAL_RE.match(text)
+    if match:
+        return _canonical_class(match.group(1).strip())
+    if text.lower().startswith(SOCIAL_CLASS.lower()):
+        return SOCIAL_CLASS
+    return _canonical_class(text)
 
 
 def extract_year(value):

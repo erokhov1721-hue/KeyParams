@@ -47,10 +47,43 @@ NUMERIC_FIELDS = AREA_FIELDS + ("contract_price_rub",)
 
 BUILDING_CLASS_OPTIONS = [
     "Эконом", "Комфорт", "Бизнес", "Бизнес - Премиум", "Премиум", "Делюкс", "Элит",
-    # Office real estate uses its own scale, not this residential one —
-    # "Prime"/"Класс А"/"Класс Б", not "Эконом"/"Комфорт"/etc.
-    "Prime", "Класс А", "Класс Б",
+    # Жильё пишется одним словом из скобок сводного файла — «Жилая
+    # недвижимость (Бизнес)» → «Бизнес». Офисы и всё остальное — целиком,
+    # как в файле: у них своя шкала, и «Класс А» без слова «офисная» рядом с
+    # «Бизнесом» читался как ещё один класс жилья. Соцобъекты, склады и
+    # прочее, чего в этом списке нет, попадают в выпадающие списки сами — из
+    # паспортов объектов (см. ``building_class_choices``).
+    "Офисная недвижимость (класс Prime)",
+    "Офисная недвижимость (класс А)",
+    "Офисная недвижимость (класс Б)",
+    "Социальные общеобразовательные учреждения",
 ]
+
+
+# Как офисные классы назывались раньше → как называются теперь.
+LEGACY_BUILDING_CLASSES = {
+    "Prime": "Офисная недвижимость (класс Prime)",
+    "Класс А": "Офисная недвижимость (класс А)",
+    "Класс Б": "Офисная недвижимость (класс Б)",
+    # Соцобъекты — одним названием, без уточнения из сводного файла.
+    "Социальные общеобразовательные учреждения (СОУ) государственные":
+        "Социальные общеобразовательные учреждения",
+}
+
+
+def building_class_choices(passports) -> list:
+    """Классы для выпадающих списков: постоянный набор и следом — всё, что
+    записано в паспортах объектов сверх него (соцобъекты, склады), по
+    алфавиту. Так класс, пришедший из сводного файла целиком, можно выбрать
+    везде, где выбирается класс, не дописывая его в код."""
+    extra = {
+        str(passport.get("building_class")).strip()
+        for passport in passports
+        if passport.get("building_class")
+    }
+    extra = sorted((value for value in extra if value not in BUILDING_CLASS_OPTIONS),
+                   key=str.casefold)
+    return list(BUILDING_CLASS_OPTIONS) + extra
 
 # The "Паспорт договора" card — filled from a separately uploaded contract
 # terms protocol (often a PDF), independent of the object passport above.
@@ -1425,6 +1458,14 @@ def load_passport(path: Path) -> dict:
     # A flag, not "unknown" text/number like the fields above — a passport
     # saved before it existed was, definitionally, not yet marked complete.
     data.setdefault(COMPLETED_FIELD, False)
+    # Офисный класс, сохранённый под прежним коротким названием, читается
+    # под нынешним полным — иначе «Prime» объекта, которого нет в сводном
+    # файле, стоял бы в фильтрах отдельным классом рядом с «Офисная
+    # недвижимость (класс Prime)». В файл новое название ляжет при первом
+    # же сохранении паспорта.
+    data["building_class"] = LEGACY_BUILDING_CLASSES.get(
+        data["building_class"], data["building_class"],
+    )
     # An integer counter, not None like the rest above: save_passport_checked
     # compares it directly, and a passport saved before it existed is
     # unambiguously at the start of the count, not at an unknown version.

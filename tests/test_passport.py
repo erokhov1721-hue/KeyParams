@@ -1084,3 +1084,32 @@ def test_build_contract_terms_still_warns_when_only_the_vat_rule_filled_anything
     assert data["vat"] == "22%"
     assert filled == ["vat"]
     assert problem == passport.CONTRACT_PROBLEM_NOTHING_FOUND
+
+
+def test_an_office_class_saved_under_its_old_short_name_reads_as_the_full_one(tmp_path):
+    import json
+
+    from app import passport as passport_module
+
+    path = tmp_path / "passport.json"
+    path.write_text(json.dumps({"project_name": "Башня", "building_class": "Prime"}), encoding="utf-8")
+
+    assert passport_module.load_passport(path)["building_class"] == "Офисная недвижимость (класс Prime)"
+
+    path.write_text(json.dumps({"project_name": "Дом", "building_class": "Бизнес"}), encoding="utf-8")
+    assert passport_module.load_passport(path)["building_class"] == "Бизнес"
+
+
+def test_class_choices_add_what_the_objects_have_beyond_the_fixed_list():
+    from app import passport as passport_module
+
+    choices = passport_module.building_class_choices([
+        {"building_class": "Складская недвижимость"},
+        {"building_class": "Бизнес"},
+        {"building_class": None},
+        {"building_class": "Социальные общеобразовательные учреждения"},
+    ])
+
+    assert choices[:len(passport_module.BUILDING_CLASS_OPTIONS)] == passport_module.BUILDING_CLASS_OPTIONS
+    # Соцобъекты уже есть в постоянном списке — второй раз не добавляются.
+    assert choices[len(passport_module.BUILDING_CLASS_OPTIONS):] == ["Складская недвижимость"]

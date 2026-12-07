@@ -799,10 +799,18 @@ KP_ANALYSIS_KEEP_SECONDS = 24 * 60 * 60
 _KP_TOKEN_RE = re.compile(r"^[0-9a-f]{32}$")
 
 
+def _building_class_choices(root):
+    """Классы для выпадающих списков — постоянный набор и то, что сверх
+    него записано в паспортах объектов."""
+    return passport_module.building_class_choices(
+        _safe_passport(root, slug) for slug in storage.list_project_slugs(root)
+    )
+
+
 def _kp_form(error=None, status=200, **values):
     return render_template(
         "kp_analysis.html",
-        building_classes=passport_module.BUILDING_CLASS_OPTIONS,
+        building_classes=_building_class_choices(_projects_root()),
         error=error,
         building_class=values.get("building_class"),
         area_text=values.get("area_text", ""),
@@ -875,7 +883,7 @@ def run_kp_analysis():
         return _kp_form("Выберите файл .xlsx со сводной таблицей предложений", 400, **values)
     if not offer_file.filename.lower().endswith(ALLOWED_KP_EXTENSION):
         return _kp_form("Файл должен быть в формате .xlsx", 400, **values)
-    if building_class not in passport_module.BUILDING_CLASS_OPTIONS:
+    if building_class not in _building_class_choices(root):
         return _kp_form("Выберите класс жилья", 400, **values)
     area = extractors.parse_number(area_text)
     if area is None or area <= 0:
@@ -1681,7 +1689,7 @@ def project_page(slug):
         ocr_fields=data.get("ocr_fields", []),
         ai_fields=data.get("ai_fields", []),
         price_per_sqm=passport_module.price_per_sqm(data),
-        building_class_options=passport_module.BUILDING_CLASS_OPTIONS,
+        building_class_options=_building_class_choices(root),
         numeric_fields=passport_module.NUMERIC_FIELDS,
         format_number=passport_module.format_number,
         has_estimate=has_estimate,
