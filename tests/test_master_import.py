@@ -496,6 +496,9 @@ def test_not_an_xlsx_raises(tmp_path):
      "Социальные общеобразовательные учреждения"),
     ("  Социальные   общеобразовательные учреждения ", "Социальные общеобразовательные учреждения"),
     # Подпись строки и пустая ячейка — не класс.
+    ("МФК Жилая недвижимость (Бизнес-премиум)", "Бизнес - Премиум"),
+    ("Школа на 1950 мест Социальные общеобразовательные учреждения (СОУ) государственные",
+     "Социальные общеобразовательные учреждения"),
     ("Класс здания", None),
     ("   ", None),
     (None, None),
@@ -1167,3 +1170,97 @@ def test_a_flagged_block_leaves_its_project_untouched(tmp_path):
     kept = passport_module.load_passport(storage.passport_path(tmp_path, slug))
     assert kept["total_area_sqm"] == 1.0
     assert len(storage.list_project_slugs(tmp_path)) == 2
+
+
+# --- несколько объектов одним блоком (Ликино / МЫ.С в файле 22 %) ---
+
+def _group_workbook(tmp_path, total_area=600.0, own_columns=True):
+    """Три очереди одним блоком: у каждой свои название, класс и площади
+    частей; год, подрядчик и общая площадь — объединённой ячейкой на всех;
+    таблица стоимости одна, со своим столбцом «ДГП ...» у каждой."""
+    mi = master_import
+    wb = Workbook()
+    ws = wb.active
+    ws.title = mi.SHEET_NAME
+    first_row, total_row = mi.FIRST_COST_ROW, mi.FIRST_COST_ROW + 1
+    ws.cell(row=first_row, column=mi.NUMBER_COLUMN, value="1")
+    ws.cell(row=first_row, column=mi.LABEL_COLUMN, value="Фасад")
+    ws.cell(row=total_row, column=mi.LABEL_COLUMN, value="Итого с НДС 22%")
+
+    starts = (5, 8, 11)
+    parts = ((100.0, 50.0), (0.0, 200.0), (0.0, 250.0))
+    for start, name, (under, above) in zip(
+        starts, ("ЛИКИНО\nКД 8,9,10\nМЫ.С", "ЛИКИНО\n12 Этап ИЖС Коттеджы\nМЫ.С", "ЛИКИНО\n13 Этап Таунхаусы\nМЫ.С"),
+        parts,
+    ):
+        ws.cell(row=mi.PROJECT_NAME_ROW, column=start, value=name)
+        ws.cell(row=mi.ROW_BUILDING_CLASS, column=start, value="Жилая недвижимость (Комфорт)")
+        ws.cell(row=mi.ROW_UNDERGROUND_AREA, column=start, value=under)
+        ws.cell(row=mi.ROW_ABOVEGROUND_AREA, column=start, value=above)
+    last = 17
+    for row, value in ((mi.ROW_YEAR_SIGNED, datetime(2026, 9, 1)),
+                       (mi.ROW_GENERAL_CONTRACTOR, 'ООО "КАРКАС МОНОЛИТ"'),
+                       (mi.ROW_TOTAL_AREA, total_area)):
+        ws.cell(row=row, column=5, value=value)
+        ws.merge_cells(start_row=row, start_column=5, end_row=row, end_column=last)
+
+    own = ["ДГП\nКД 8,9,10", "ДГП\nИЖС Коттеджы", "ДГП\nТаунхаусы"] if own_columns else ["ДГП", "ДГП", "ДГП"]
+    headers = ["Объем", "Протокол ОУ", "Стоимость\nна 1 м²",
+               own[0], "Стоимость\nна 1 м²", own[1], "Стоимость\nна 1 м²", own[2], "Стоимость\nна 1 м²",
+               "ДГП", "Стоимость\nна 1 м²", "ДС", "Стоимость\nна 1 м²"]
+    facade = [900.0, 5000.0, None, 1000.0, None, 3000.0, None, 2000.0, None, 6000.0, None, 600.0, None]
+    total = [None, 5000.0, None, 1000.0, None, 3000.0, None, 2000.0, None, 6000.0, None, 600.0, None]
+    for offset, (header, f, t) in enumerate(zip(headers, facade, total)):
+        ws.cell(row=mi.ROW_VERSION_HEADER, column=5 + offset, value=header)
+        ws.cell(row=first_row, column=5 + offset, value=f)
+        ws.cell(row=total_row, column=5 + offset, value=t)
+    return _save_and_reload(wb, tmp_path, "group.xlsx")
+
+
+def test_objects_written_as_one_block_are_read_each_on_its_own(tmp_path):
+    projects = master_import.parse_workbook(_group_workbook(tmp_path))
+
+    by_name = {p["raw_name"]: p for p in projects}
+    assert list(by_name) == [
+        "ЛИКИНО / КД 8,9,10 / МЫ.С", "ЛИКИНО / 12 Этап ИЖС Коттеджы / МЫ.С",
+        "ЛИКИНО / 13 Этап Таунхаусы / МЫ.С",
+    ]
+    kd, cottages, townhouses = by_name.values()
+    # Своя общая площадь — подземная плюс надземная, их сумма сходится с общей.
+    assert [p["passport"]["total_area_sqm"] for p in (kd, cottages, townhouses)] == [150.0, 200.0, 250.0]
+    # Общие год и подрядчик — у каждого.
+    for p in (kd, cottages, townhouses):
+        assert p["passport"]["year_signed"] == "2026"
+        assert p["passport"]["general_contractor"] == 'ООО "КАРКАС МОНОЛИТ"'
+        assert p["passport"]["building_class"] == "Комфорт"
+        assert p["passport"]["vat"] == "22%"
+    # Своя цена — свой столбец «ДГП ...», не «Протокол ОУ» и не ДГП всей группы.
+    assert [p["passport"]["contract_price_rub"] for p in (kd, cottages, townhouses)] == [1000.0, 3000.0, 2000.0]
+
+
+def test_group_columns_are_split_by_each_objects_share(tmp_path):
+    projects = master_import.parse_workbook(_group_workbook(tmp_path))
+
+    kd = projects[0]["cost_table"]
+    facade = kd["rows"][0]["values"]
+    assert facade["ДГП"] == 1000.0
+    # ДС и объём всей группы — в доле объекта в ДГП этой строки: 1000 из 6000.
+    assert facade["ДС"] == pytest.approx(100.0)
+    assert facade["Объем"] == pytest.approx(150.0)
+    assert "Протокол ОУ" not in kd["columns"]
+    lines = master_import.cost_increase_lines_from_cost_table(kd)
+    assert [float(line.amount) for line in lines] == [pytest.approx(100.0)]
+
+
+def test_a_shared_total_area_that_does_not_add_up_is_left_empty(tmp_path):
+    projects = master_import.parse_workbook(_group_workbook(tmp_path, total_area=999.0))
+
+    assert [p["passport"]["total_area_sqm"] for p in projects] == [None, None, None]
+
+
+def test_a_shared_block_without_own_columns_is_read_as_before(tmp_path):
+    projects = master_import.parse_workbook(_group_workbook(tmp_path, own_columns=False))
+
+    # Делить стоимость не по чему — группа читается по обычным правилам.
+    assert projects[0]["passport"]["total_area_sqm"] == 600.0
+    assert projects[1]["passport"]["total_area_sqm"] is None

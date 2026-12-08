@@ -136,7 +136,7 @@ def _clean_text(value):
 _BUSINESS_PREMIUM_RE = re.compile(BUSINESS_PREMIUM_TOKEN, re.IGNORECASE)
 _CLASS_CANONICAL = {option.lower(): option for option in BUILDING_CLASS_OPTIONS}
 # «Жилая недвижимость (Бизнес)» — класс жилья стоит в скобках.
-_RESIDENTIAL_RE = re.compile(r"^жил\w*\s+недвижимость\s*\((.+)\)$", re.IGNORECASE)
+_RESIDENTIAL_RE = re.compile(r"жил\w*\s+недвижимость\s*\(([^)]+)\)", re.IGNORECASE)
 # Подпись самой строки — «Класс здания» — в колонке объекта классом не считается.
 # Школы и детсады в файле записаны по-разному — с «(СОУ) государственные» и
 # без; это один класс, и пишется он одним, коротким названием.
@@ -156,7 +156,8 @@ def normalize_building_class(text):
     """Класс объекта из ячейки сводного файла — так, как он там записан.
 
     У жилья берётся только то, что в скобках: «Жилая недвижимость
-    (Бизнес)» → «Бизнес»; класс, записанный одним словом, остаётся собой.
+    (Бизнес)» → «Бизнес», «МФК Жилая недвижимость (Бизнес-премиум)» →
+    «Бизнес - Премиум»; класс, записанный одним словом, остаётся собой.
     Всё остальное — офисы, склады — пишется целиком: «Офисная недвижимость
     (класс А)», «Складская недвижимость». Соцобъекты — одним названием,
     «Социальные общеобразовательные учреждения», с каким бы уточнением
@@ -165,10 +166,10 @@ def normalize_building_class(text):
     text = _clean_text(text)
     if not text or text.lower() == _CLASS_ROW_LABEL:
         return None
-    match = _RESIDENTIAL_RE.match(text)
+    match = _RESIDENTIAL_RE.search(text)
     if match:
         return _canonical_class(match.group(1).strip())
-    if text.lower().startswith(SOCIAL_CLASS.lower()):
+    if SOCIAL_CLASS.lower() in text.lower():
         return SOCIAL_CLASS
     return _canonical_class(text)
 
@@ -553,7 +554,8 @@ def parse_workbook(file) -> list:
     grid = list(ws.iter_rows(
         min_row=1, max_row=ws.max_row, max_col=max_column, values_only=True,
     ))
-    grid = _apply_row_offset(grid, _detect_row_offset(grid))
+    offset = _detect_row_offset(grid)
+    grid = _apply_row_offset(grid, offset)
 
     name_row = _detect_name_row(grid)
     starts = [
@@ -561,10 +563,239 @@ def parse_workbook(file) -> list:
         if _cell(grid, name_row, col) not in (None, "")
     ]
     covers = _covers_by_start(ws, starts)
+
+    def end_of(start):
+        later = [col for col in starts if col > start]
+        return later[0] if later else max_column + 1
+
+    # Объекты, записанные одним блоком на несколько (см. ``_parse_group``).
+    spread = _merged_header(ws, starts, offset, name_row)
+    split = {}
+    for members in _shared_groups(starts, spread):
+        group_blocks = _parse_group(grid, members, end_of(members[-1]), spread, covers, name_row)
+        if group_blocks is not None:
+            split.update(zip(members, group_blocks))
+
     blocks = []
-    for i, start in enumerate(starts):
-        end = starts[i + 1] if i + 1 < len(starts) else max_column + 1
-        blocks.append(_parse_project_block(grid, start, end, covers.get(start), name_row))
+    for start in starts:
+        if start in split:
+            blocks.append(split[start])
+        else:
+            blocks.append(_parse_project_block(grid, start, end_of(start), covers.get(start), name_row))
+    return blocks
+
+
+# --- Несколько объектов одним блоком -----------------------------------------
+#
+# Ликино (МЫ.С) в файле 22 % записано так: у каждой очереди свои колонки
+# шапки — название, класс, подземная и надземная площадь, — а год, подрядчик
+# и общая площадь стоят одной объединённой ячейкой на все очереди. Таблица
+# стоимости под ними одна, и в ней у каждой очереди свой столбец «ДГП
+# <очередь>» («ДГП Таунхаусы», «ДГП КД 8,9,10»...). Прочитанная по обычным
+# правилам, такая группа превращалась в чепуху: первая очередь получала всю
+# общую площадь и «Протокол ОУ» всей группы, следующие — чужие столбцы.
+#
+# Группа узнаётся по объединённой ячейке шапки, накрывающей начала
+# нескольких объектов, и разбирается на объекты, только если у каждого есть
+# свой столбец «ДГП ...»: иначе делить стоимость не по чему, и группа
+# читается как раньше.
+
+# «ДГП Таунхаусы» — столбец ДГП одного объекта группы (не «ДГП» всей группы,
+# не «ДГП+ДС+...» и не «ДГП* В процессе заключения»).
+_OWN_DGP_RE = re.compile(r"^ДГП\s+(.+)$")
+# Насколько общая площадь группы может разойтись с суммой площадей её
+# объектов, чтобы считаться той же суммой, м².
+AREA_SUM_TOLERANCE = 1.0
+
+
+def _merged_header(ws, starts, offset, name_row):
+    """Объединённые ячейки шапки, накрывающие начала нескольких объектов:
+    ``{(строка, start): (значение, (start, ...))}`` — для каждого накрытого
+    объекта, строка в нумерации ``grid`` (см. ``_apply_row_offset``)."""
+    spread = {}
+    for rng in ws.merged_cells.ranges:
+        row = rng.min_row - offset
+        if not name_row < row <= ROW_TOTAL_AREA:
+            continue
+        inside = tuple(start for start in starts if rng.min_col <= start <= rng.max_col)
+        if len(inside) < 2:
+            continue
+        value = ws.cell(rng.min_row, rng.min_col).value
+        for start in inside:
+            spread[(row, start)] = (value, inside)
+    return spread
+
+
+def _shared_groups(starts, spread):
+    """Группы объектов, связанных общими ячейками шапки, — списки start'ов
+    по порядку листа."""
+    group_of = {}
+    for _value, inside in spread.values():
+        members = set(inside)
+        for start in inside:
+            members |= group_of.get(start, set())
+        for start in members:
+            group_of[start] = members
+    groups = []
+    for start in starts:
+        members = group_of.get(start)
+        if members and min(members) == start:
+            groups.append(sorted(members))
+    return groups
+
+
+def _own_dgp_keys(columns, names_by_start):
+    """``{start: ключ своего столбца «ДГП ...»}`` — по тому, какая строка
+    названия объекта содержит то, что стоит после «ДГП». None, если хоть у
+    одного объекта такого столбца нет или он не единственный."""
+    suffixes = {}
+    for key in columns:
+        match = _OWN_DGP_RE.match(key)
+        if match:
+            suffixes[key] = _match_key(match.group(1))
+    own = {}
+    for start, lines in names_by_start.items():
+        line_keys = [_match_key(line) for line in lines]
+        found = [key for key, suffix in suffixes.items()
+                 if suffix and any(suffix in line for line in line_keys)]
+        if len(found) != 1:
+            return None
+        own[start] = found[0]
+    if len(set(own.values())) != len(own):
+        return None
+    return own
+
+
+def _number(value):
+    return value if _is_number(value) else None
+
+
+def _overall_share(shared, own_key, own_keys):
+    """Доля объекта в ДГП группы — по последней строке «Итого», а без неё
+    по сумме строк."""
+    total_row = None
+    for row in shared["rows"]:
+        if "итого" in row["label"].lower():
+            total_row = row
+    rows = [total_row] if total_row else [
+        row for row in shared["rows"] if not estimate_sections.is_total_marker(row["label"])
+    ]
+    own = sum(_number(row["values"].get(own_key)) or 0.0 for row in rows)
+    whole = sum(_number(row["values"].get(key)) or 0.0 for row in rows for key in own_keys)
+    return own / whole if whole else 1.0 / len(own_keys)
+
+
+def _row_share(values, own_key, own_keys, overall):
+    whole = sum(_number(values.get(key)) or 0.0 for key in own_keys)
+    if whole:
+        return (_number(values.get(own_key)) or 0.0) / whole
+    return overall
+
+
+def _scaled(value, share):
+    if not _is_number(value):
+        return value
+    return value * share if share else None
+
+
+def _member_cost_table(shared, own_key, own_keys):
+    """Таблица стоимости одного объекта группы: его собственный столбец
+    «ДГП ...» становится его «ДГП»; «ДС», «Предполагаемое ДС» и прочие
+    столбцы всей группы делятся построчно в той же доле, в какой объект
+    стоит в ДГП этой строки; так же — объём работ. «Протокол ОУ» и «ДГП»
+    всей группы объекту не достаются: у него есть свой ДГП."""
+    excluded = set(own_keys) | {PRIMARY_VERSION_LABEL, ESTIMATE_COST_COLUMN_KEY, VOLUME_COLUMN_KEY}
+    split = [key for key in _version_columns(shared) if key not in excluded]
+    own_sqm = f"{own_key}, руб/м²"
+    has_volume = VOLUME_COLUMN_KEY in shared["columns"]
+    overall = _overall_share(shared, own_key, own_keys)
+    rows = []
+    for row in shared["rows"]:
+        values = row["values"]
+        share = _row_share(values, own_key, own_keys, overall)
+        is_work = (
+            not estimate_sections.is_total_marker(row["label"])
+            and estimate_sections.classify(row["label"]) is not None
+        )
+        new = {}
+        if has_volume:
+            volume = values.get(VOLUME_COLUMN_KEY)
+            # Объём работы — её доля, как и деньги; текст («24 мес»,
+            # «предоставлено») и проценты строк гарантий — как есть.
+            new[VOLUME_COLUMN_KEY] = _scaled(volume, share) if is_work else volume
+        new[ESTIMATE_COST_COLUMN_KEY] = values.get(own_key)
+        new[f"{ESTIMATE_COST_COLUMN_KEY}, руб/м²"] = values.get(own_sqm)
+        for key in split:
+            new[key] = _scaled(values.get(key), share)
+        rows.append({"number": row["number"], "label": row["label"], "values": new})
+    columns = ([VOLUME_COLUMN_KEY] if has_volume else []) + [
+        ESTIMATE_COST_COLUMN_KEY, f"{ESTIMATE_COST_COLUMN_KEY}, руб/м²",
+    ] + split
+    return {"primary_version": PRIMARY_VERSION_LABEL, "columns": columns, "rows": rows}
+
+
+def _name_lines(raw_name):
+    lines = [line.strip() for line in str(raw_name).splitlines() if line.strip()]
+    return lines or [str(raw_name).strip()]
+
+
+def _parse_group(grid, members, end, spread, covers, name_row):
+    """Объекты группы по отдельности, или None, если делить её не по чему
+    (тогда она читается по обычным правилам)."""
+    shared = _parse_cost_table(grid, members[0], end)
+    names = {start: _name_lines(_cell(grid, name_row, start)) for start in members}
+    own = _own_dgp_keys(_version_columns(shared), names)
+    if own is None:
+        return None
+    problem = _misplaced_header_problem(grid, members[0], end)
+    own_keys = list(own.values())
+    blocks = []
+    for start in members:
+        passport = _parse_passport(grid, start)
+        # Общие для группы год, класс и подрядчик — каждому объекту.
+        for row, field, read in (
+            (ROW_YEAR_SIGNED, "year_signed", extract_year),
+            (ROW_BUILDING_CLASS, "building_class", normalize_building_class),
+            (ROW_GENERAL_CONTRACTOR, "general_contractor", _clean_text),
+        ):
+            if (row, start) in spread:
+                passport[field] = read(spread[(row, start)][0])
+        # Площадь частей, объединённая на всю группу, — ничья в отдельности.
+        for row, field in ((ROW_UNDERGROUND_AREA, "underground_area_sqm"),
+                           (ROW_ABOVEGROUND_AREA, "aboveground_area_sqm")):
+            if (row, start) in spread:
+                passport[field] = None
+        # Общая площадь, объединённая на группу, — своя у каждого: подземная
+        # плюс надземная, если их сумма по группе сходится с общей.
+        if (ROW_TOTAL_AREA, start) in spread:
+            value, inside = spread[(ROW_TOTAL_AREA, start)]
+            parts = {}
+            for member in inside:
+                under = _cell(grid, ROW_UNDERGROUND_AREA, member)
+                above = _cell(grid, ROW_ABOVEGROUND_AREA, member)
+                if (ROW_UNDERGROUND_AREA, member) in spread or (ROW_ABOVEGROUND_AREA, member) in spread:
+                    under = above = None
+                if _is_number(under) and _is_number(above):
+                    parts[member] = under + above
+            agrees = (
+                _is_number(value) and len(parts) == len(inside)
+                and abs(sum(parts.values()) - value) <= AREA_SUM_TOLERANCE
+            )
+            passport["total_area_sqm"] = parts[start] if agrees else None
+        cost_table = _member_cost_table(shared, own[start], own_keys)
+        passport["contract_price_rub"] = _primary_version_total(cost_table)
+        passport.update(_contract_fields_from_cost_table(cost_table))
+        lines = names[start]
+        block = {
+            "raw_name": " / ".join(lines),
+            "name_candidates": lines,
+            "passport": passport,
+            "cost_table": cost_table,
+            "cover": covers.get(start),
+        }
+        if problem is not None:
+            block["problem"] = problem
+        blocks.append(block)
     return blocks
 
 
