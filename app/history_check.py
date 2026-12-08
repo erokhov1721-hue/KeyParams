@@ -429,29 +429,30 @@ def build(passports, costs_by_slug, adjustments, summary_rows_by_slug=None,
 
 # --- Прогноз стоимости нового объекта ---------------------------------------
 #
-# Известны только класс и площадь. Прогноз складывается снизу вверх, по
-# видам работ: для каждого — типичная цена за м² по объектам класса, где он
-# есть (взвешенная медиана: объекты, близкие по площади, весят больше),
-# умноженная на площадь нового объекта. Виды работ, которые есть меньше чем
-# у половины объектов класса, входят в итог одной строкой «резерв на редкие
-# работы» — каждая своей типичной ценой, умноженной на долю объектов, где
-# она встречается. Совсем их не считать значило бы систематически занижать
-# итог: у каждого второго-третьего объекта что-то из редкого да есть.
+# Известны только класс и площадь. Смета нового объекта складывается снизу
+# вверх, по видам работ, из трёх последних по году договора объектов класса
+# (при равном годе — ближайших по площади): так решил пользователь — цены
+# последних договоров ближе всего к тому, что подпишут сейчас. Для каждого
+# вида работ берётся середина (медиана) цены за м² у тех из трёх, где он
+# есть, и умножается на площадь нового объекта. Вид работ, который есть
+# только у одного из трёх, входит в итог резервом — ценой, умноженной на
+# долю объектов, где он встречается: совсем его не считать значило бы
+# занижать итог, считать целиком — завышать.
+#
+# Где ждать удорожания, решается по всему классу, а не по трём объектам:
+# все виды работ всех объектов класса, как они дорожали (``_risk_rows``).
 #
 # Насколько прогнозу можно верить, не предполагается, а измеряется: каждый
-# прошлый объект по очереди убирается из выборки и предсказывается по
-# остальным — так же, как будет предсказан новый. Из того, как фактическая
+# прошлый объект предсказывается по трём последним объектам, подписанным не
+# позже него, — так же, как будет предсказан новый. Из того, как фактическая
 # смета относилась к такому прогнозу, берутся и «обычная ошибка», и диапазон.
-#
-# На данных базы тем же способом проверялись другие способы (медиана цены
-# за м² целиком, портфельное среднее, зависимость цены от площади по
-# регрессии): сумма типичных цен по видам работ ошибается не больше любого
-# из них, не ломается на одном выбросе и сразу даёт разбивку по работам.
 
-# Ширина «окна близости» по площади, в натуральных логарифмах: объект в
-# e ≈ 2,7 раза больше или меньше нового весит 0,61 от объекта той же
-# площади, в 7 раз — 0,14. Окно намеренно широкое: объектов в классе
-# немного, и узкое оставило бы прогноз на двух-трёх из них.
+# Сколько последних объектов класса берётся в смету нового.
+BASIS_SIZE = 3
+# Ширина «окна близости» по площади, в натуральных логарифмах — для зон
+# риска, где виды работ всего класса раскладываются на площадь нового
+# объекта: объект в e ≈ 2,7 раза больше или меньше нового весит 0,61 от
+# объекта той же площади, в 7 раз — 0,14.
 AREA_BANDWIDTH = 1.0
 # Вид работ входит в итог своей строкой, если есть не меньше чем у этой
 # доли объектов; реже — через резерв на редкие работы.
@@ -572,20 +573,53 @@ def _total_rate(work_rows):
     return sum(row["rate"] for row in work_rows if row["common"]) + _reserve_rate(work_rows)
 
 
-def _predicted_rate(training, area):
-    return _total_rate(_work_forecast(training, area))
+def _area_ratio(one, other):
+    return max(one, other) / min(one, other)
+
+
+def _latest(objects, area, count=BASIS_SIZE):
+    """``count`` последних по году договора объектов; при равном годе —
+    ближайшие по площади к ``area``. Объект без года — самый старый."""
+    return sorted(
+        objects, key=lambda obj: (-(obj["year"] or 0), _area_ratio(obj["area"], area)),
+    )[:count]
+
+
+def _basis_forecast(basis):
+    """Цена за м² по каждому виду работ, что есть хоть у одного объекта из
+    ``basis``: середина по тем, у кого он есть, и разброс — от меньшей
+    цены до большей."""
+    rows = []
+    for key in estimate_sections.CATEGORY_KEYS:
+        values = [obj["costs"][key] / obj["area"] for obj in basis if obj["costs"].get(key)]
+        if not values:
+            continue
+        rows.append({
+            "key": key,
+            "count": len(values),
+            "frequency": len(values) / len(basis),
+            "common": len(values) >= len(basis) * COMMON_SHARE,
+            "rate": median(values),
+            "low": min(values),
+            "high": max(values),
+        })
+    return rows
 
 
 def _backtest(training):
-    """Проверка на прошлом: каждый объект предсказан по остальным. Список
-    {объект, прогноз, факт, отношение факт/прогноз}; пусто, если после
-    изъятия одного объекта остаётся слишком мало."""
-    if len(training) < MIN_GROUP:
-        return []
+    """Проверка на прошлом: каждый объект предсказан тем же способом, что и
+    новый, — по трём последним объектам, подписанным не позже него. Список
+    {объект, прогноз, факт, отношение факт/прогноз}; объект, до которого в
+    классе меньше трёх объектов, не проверяется — ему не по чему."""
     results = []
     for obj in training:
-        others = [other for other in training if other is not obj]
-        predicted = _predicted_rate(others, obj["area"])
+        earlier = [
+            other for other in training
+            if other is not obj and (other["year"] or 0) <= (obj["year"] or 0)
+        ]
+        if len(earlier) < BASIS_SIZE:
+            continue
+        predicted = _total_rate(_basis_forecast(_latest(earlier, obj["area"])))
         if not predicted:
             continue
         results.append({
@@ -912,11 +946,13 @@ def build_forecast(passports, costs_by_slug, adjustments, summary_rows_by_slug=N
     training, skipped = _training_set(objects, building_class)
     result["skipped"] = skipped
     result["training_count"] = len(training)
-    if len(training) < MIN_GROUP:
+    result["basis_size"] = BASIS_SIZE
+    if len(training) < BASIS_SIZE:
         result["problem"] = FORECAST_FEW
         return result
 
-    work_rows = _work_forecast(training, area)
+    basis = _latest(training, area)
+    work_rows = _basis_forecast(basis)
     rate = _total_rate(work_rows)
     reserve = _reserve_rate(work_rows)
     total = rate * area
@@ -930,7 +966,7 @@ def build_forecast(passports, costs_by_slug, adjustments, summary_rows_by_slug=N
             "label": estimate_sections.CATEGORY_LABELS[row["key"]],
             "common": row["common"],
             "frequency": row["frequency"],
-            "frequency_display": f"{row['count']} из {len(training)}",
+            "frequency_display": f"{row['count']} из {len(basis)}",
             "rate": row["rate"],
             "rate_display": _per_sqm(row["rate"]),
             "range_display": f"{low} – {high}",
@@ -975,7 +1011,6 @@ def build_forecast(passports, costs_by_slug, adjustments, summary_rows_by_slug=N
     completed_shares = _increase_shares(completed_slugs, summary_rows_by_slug)
     completed_only = len(completed_shares) >= MIN_GROUP
     shares = completed_shares if completed_only else all_shares
-    increase_slugs = completed_slugs if completed_only else class_slugs
     increase = final = final_low = final_high = None
     share_mid = share_low = share_high = None
     if shares:
@@ -989,30 +1024,50 @@ def build_forecast(passports, costs_by_slug, adjustments, summary_rows_by_slug=N
             final_low = likely_low * (1.0 + share_low / 100.0)
             final_high = likely_high * (1.0 + share_high / 100.0)
 
+    # Зоны риска — по всему классу, а не по трём объектам сметы: все виды
+    # работ, что встречались у объектов класса, и как они дорожали у всех
+    # объектов класса — и завершённых, и в работе. Типичное удорожание в
+    # рублях (выше) остаётся по завершённым, если их хватает: зоны риска
+    # только раскладывают его по видам работ.
     increase_by_slug = increase_by_slug or {}
+    class_works = [
+        {
+            "key": row["key"],
+            "label": estimate_sections.CATEGORY_LABELS[row["key"]],
+            "common": row["common"],
+            "frequency": row["frequency"],
+            "amount": row["rate"] * area,
+        }
+        for row in _work_forecast(training, area)
+    ]
     risks = _risk_rows(
-        works, _work_increase_shares(increase_slugs, costs_by_slug, increase_by_slug),
+        class_works, _work_increase_shares(class_slugs, costs_by_slug, increase_by_slug),
         total, increase,
     )
 
     # Та же смета по видам работ, но с допами: сколько вид работ стоит в
-    # итоге. Раскладка та же, что в зонах риска, — в сумме даёт итоговую.
+    # итоге. Раскладка та же, что в зонах риска; то, что пришлось на виды
+    # работ, которых нет отдельной строкой в смете, — в строке резерва, так
+    # что столбец в сумме даёт ровно типичное удорожание.
     extra_by_key = {row["key"]: row["amount"] for row in risks} if increase else {}
+    shown_extra = 0.0
     for work in works:
-        extra = extra_by_key.get(work["key"], 0.0)
         shown = bool(extra_by_key) and work["common"]
+        extra = extra_by_key.get(work["key"], 0.0) if shown else 0.0
+        shown_extra += extra
         work["extra_display"] = _money(extra) if shown else EMPTY
         work["with_extra_display"] = _money(work["amount"] + extra) if shown else EMPTY
-    reserve_extra = sum(row["amount"] for row in risks if not row["common"])
+    reserve_extra = max(increase - shown_extra, 0.0) if extra_by_key else 0.0
 
     confidence = _confidence(len(training))
     result.update({
         "has_extra": bool(extra_by_key),
+        "reserve_extra": reserve_extra,
         "reserve_extra_display": _money(reserve_extra),
         "reserve_with_extra_display": _money(reserve * area + reserve_extra),
         "steady_count": sum(1 for row in risks if row["steady"]),
         "risks": risks,
-        "risk_objects": sum(1 for slug in increase_slugs if slug in increase_by_slug),
+        "risk_objects": sum(1 for slug in class_slugs if slug in increase_by_slug),
         "increase_completed_only": completed_only,
         "increase_completed_count": len(completed_shares),
         "increase_all_count": len(all_shares),
@@ -1066,15 +1121,16 @@ def build_forecast(passports, costs_by_slug, adjustments, summary_rows_by_slug=N
             low_growth, high_growth,
         ),
         "prices_as_signed": adjustments.inflation is None,
+        # Три объекта, по которым посчитана смета, — в том порядке, в каком
+        # они выбраны.
         "analogs": [
             {
                 "slug": obj["slug"], "name": obj["name"], "year": obj["year"],
                 "completed": obj["completed"],
                 "area_display": _area(obj["area"]),
                 "rate_display": _per_sqm(obj["rate"]),
-                "weight_display": f"{round(_area_weight(obj['area'], area) * 100)} %",
             }
-            for obj in sorted(training, key=lambda obj: -_area_weight(obj["area"], area))
+            for obj in basis
         ],
     })
     return result

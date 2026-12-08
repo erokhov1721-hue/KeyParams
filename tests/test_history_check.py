@@ -254,24 +254,25 @@ def test_forecast_work_types_add_up_to_the_total():
     forecast = history_check.build_forecast(passports, costs, OFF, None, "Бизнес", 3000.0)
 
     common = sum(row["amount"] for row in forecast["works"] if row["common"])
+    # Смета — по трём последним объектам: редкий вид работ есть у одного из трёх.
     rare = sum(
-        row["amount"] * 1 / 6 for row in forecast["works"] if not row["common"]
+        row["amount"] * 1 / 3 for row in forecast["works"] if not row["common"]
     )
     assert round(common + rare, 6) == round(forecast["total"], 6)
 
 
 def test_a_rare_work_type_enters_the_total_in_proportion_to_how_often_it_occurs():
     passports, costs = _forecast_base()
-    costs["p0"]["restoration"] = 60_000.0   # 60 ₽/м², у одного из шести
+    costs["p0"]["restoration"] = 60_000.0   # 60 ₽/м², у одного из трёх в смете
 
     forecast = history_check.build_forecast(passports, costs, OFF, None, "Бизнес", 1000.0)
 
     rare = [row for row in forecast["works"] if not row["common"]]
     assert [row["key"] for row in rare] == ["restoration"]
-    assert rare[0]["frequency_display"] == "1 из 6"
-    # 120 ₽/м² обычных работ + 60 × 1/6 резерва
-    assert round(forecast["rate"], 6) == 130.0
-    assert forecast["reserve_display"] == "10 000 ₽"
+    assert rare[0]["frequency_display"] == "1 из 3"
+    # 120 ₽/м² обычных работ + 60 × 1/3 резерва
+    assert round(forecast["rate"], 6) == 140.0
+    assert forecast["reserve_display"] == "20 000 ₽"
 
 
 def test_forecast_is_not_moved_by_one_object_with_a_wild_price():
@@ -315,12 +316,12 @@ def test_forecast_uses_only_the_chosen_class():
 
 
 def test_forecast_is_refused_for_a_class_with_too_few_objects():
-    passports, costs = _forecast_base(count=3)
+    passports, costs = _forecast_base(count=2)
 
     forecast = history_check.build_forecast(passports, costs, OFF, None, "Бизнес", 1000.0)
 
     assert forecast["problem"] == "few"
-    assert forecast["training_count"] == 3
+    assert forecast["training_count"] == 2
     assert "works" not in forecast
 
 
@@ -561,11 +562,12 @@ def test_increase_is_taken_from_completed_objects_when_there_are_enough():
     # По всем десяти, вместе с объектами в работе, вышло бы 10 %.
     assert forecast["increase_all_share_display"] == "10,0 %"
     assert forecast["increase_all_count"] == 10
-    assert forecast["risk_objects"] == 4
-    assert forecast["risks"][0]["grew_display"] == "4 из 4"
-    # Смета от статуса не зависит — по всем десяти объектам.
+    # Зоны риска — по всем объектам класса, и завершённым, и в работе.
+    assert forecast["risk_objects"] == 10
+    assert forecast["risks"][0]["grew_display"] == "10 из 10"
+    # Смета от статуса не зависит.
     assert forecast["training_count"] == 10
-    assert sum(1 for row in forecast["analogs"] if row["completed"]) == 4
+    assert len(forecast["analogs"]) == 3
 
 
 def test_with_few_completed_objects_the_increase_falls_back_to_all_of_them():
@@ -677,3 +679,91 @@ def test_among_close_objects_one_with_concrete_and_facade_figures_is_preferred()
 
     # «fresh» свежее, но сравнивать с ним нечего — берётся следующий по году.
     assert forecast["reference"]["slug"] == "close"
+
+
+
+# --- смета по трём последним объектам класса ---
+
+def _by_years(*rows):
+    """Объекты «Бизнеса»: (имя, год, площадь, ₽/м² фасада)."""
+    passports, costs = {}, {}
+    for name, year, area, rate in rows:
+        passports[name] = _passport(name, area=area, year=year)
+        costs[name] = {"facade": area * rate, "roof": area * 10.0}
+    return passports, costs
+
+
+def test_the_estimate_is_built_from_the_three_latest_objects_of_the_class():
+    passports, costs = _by_years(
+        ("Старый 1", 2019, 1000.0, 50.0), ("Старый 2", 2020, 1000.0, 60.0),
+        ("Свежий 1", 2024, 1000.0, 100.0), ("Свежий 2", 2025, 1000.0, 110.0),
+        ("Свежий 3", 2026, 1000.0, 130.0),
+    )
+
+    forecast = history_check.build_forecast(passports, costs, OFF, None, "Бизнес", 1000.0)
+
+    assert [row["name"] for row in forecast["analogs"]] == ["Свежий 3", "Свежий 2", "Свежий 1"]
+    facade = next(row for row in forecast["works"] if row["key"] == "facade")
+    assert facade["rate"] == 110.0                     # середина из 100, 110 и 130
+    assert facade["frequency_display"] == "3 из 3"
+    assert facade["range_display"] == "100 – 130"
+    assert forecast["training_count"] == 5
+    assert forecast["basis_size"] == 3
+
+
+def test_among_objects_of_the_same_year_the_closest_in_area_are_taken():
+    passports, costs = _by_years(
+        ("Малый", 2026, 5_000.0, 300.0), ("Средний", 2026, 90_000.0, 120.0),
+        ("Большой", 2026, 110_000.0, 100.0), ("Огромный", 2026, 400_000.0, 80.0),
+        ("Прошлогодний", 2025, 100_000.0, 115.0),
+    )
+
+    forecast = history_check.build_forecast(passports, costs, OFF, None, "Бизнес", 100_000.0)
+
+    assert {row["name"] for row in forecast["analogs"]} == {"Средний", "Большой", "Огромный"}
+
+
+def test_past_objects_are_checked_against_objects_signed_no_later_than_them():
+    passports, costs = _by_years(
+        ("А", 2020, 1000.0, 100.0), ("Б", 2021, 1000.0, 100.0), ("В", 2022, 1000.0, 100.0),
+        ("Г", 2023, 1000.0, 160.0),
+    )
+
+    forecast = history_check.build_forecast(passports, costs, OFF, None, "Бизнес", 1000.0)
+
+    # До «А», «Б» и «В» трёх объектов не набирается — проверяется только «Г».
+    assert forecast["backtest_count"] == 1
+    assert forecast["backtest"][0]["name"] == "Г"
+    assert forecast["backtest"][0]["predicted_display"] == "110 ₽/м²"
+
+
+def test_risk_zones_cover_work_types_of_the_whole_class():
+    passports, costs = _by_years(
+        ("Старый 1", 2019, 1000.0, 100.0), ("Старый 2", 2020, 1000.0, 100.0),
+        ("Старый 3", 2021, 1000.0, 100.0), ("Свежий 1", 2024, 1000.0, 100.0),
+        ("Свежий 2", 2025, 1000.0, 100.0), ("Свежий 3", 2026, 1000.0, 100.0),
+    )
+    # Благоустройство было только у старых объектов — в смете трёх
+    # последних его нет, но дорожало оно у всех, где было.
+    for name in ("Старый 1", "Старый 2", "Старый 3"):
+        costs[name]["landscaping"] = 30_000.0
+    summary = {name: _summary_row(140.0, 14.0) for name in passports}
+    increase = {name: {"facade": 5_000.0} for name in passports}
+    for name in ("Старый 1", "Старый 2", "Старый 3"):
+        increase[name]["landscaping"] = 15_000.0
+
+    forecast = history_check.build_forecast(
+        passports, costs, OFF, summary, "Бизнес", 1000.0, increase_by_slug=increase,
+    )
+
+    assert "landscaping" not in {row["key"] for row in forecast["works"]}
+    risks = {row["key"]: row for row in forecast["risks"]}
+    assert risks["landscaping"]["grew_display"] == "3 из 3"
+    assert forecast["risk_objects"] == 6
+    # Столбец «допами» вместе с резервом даёт ровно типичное удорожание.
+    assert forecast["reserve_extra"] > 0
+    shown = sum(
+        risks[row["key"]]["amount"] for row in forecast["works"] if row["common"]
+    )
+    increase_total = forecast["total"] * 0.10
+    assert round(shown + forecast["reserve_extra"], 6) == round(increase_total, 6)

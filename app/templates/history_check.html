@@ -132,10 +132,11 @@
     <h2 class="chart-title">Сколько будет стоить новый объект</h2>
     <p class="sections-sub">
       Укажите класс и общую площадь — программа соберёт смету по видам работ
-      из прошлых объектов этого класса. Для каждого вида работ берётся
-      типичная цена за м² (объекты, близкие по площади, учитываются с
-      большим весом) и умножается на площадь нового объекта. Цены — с теми
-      поправками на НДС и инфляцию, что выбраны вверху страницы.
+      из трёх последних по году договора объектов этого класса (при равном
+      годе — ближайших по площади). Для каждого вида работ берётся середина
+      их цены за м² и умножается на площадь нового объекта. Где ждать
+      удорожания — по всем объектам класса. Цены — с теми поправками на НДС
+      и инфляцию, что выбраны вверху страницы.
     </p>
   </div>
 
@@ -193,8 +194,8 @@
   <div class="alert alert-warning">
     В классе «{{ forecast.building_class }}» для прогноза подходит
     {{ forecast.training_count }} объект(а) — нужно не меньше
-    {{ report.thresholds.min_group }}. По такой выборке прогноз был бы
-    угадыванием, поэтому он не строится.
+    {{ forecast.basis_size }}: смета нового объекта считается по трём
+    последним объектам класса.
   </div>
   {% else %}
 
@@ -245,13 +246,6 @@
   </p>
   {% endif %}
 
-  {% if forecast.confidence == 'rough' %}
-  <div class="alert alert-warning">
-    Прогноз построен по {{ forecast.training_count }} объектам — этого мало:
-    относитесь к цифрам как к ориентиру, а не к расчёту.
-  </div>
-  {% endif %}
-
   <div class="history-tiles">
     <div class="history-tile">
       <span class="history-tile-label">Смета — цена договора</span>
@@ -291,12 +285,22 @@
     </div>
   </div>
 
+  {% if not forecast.backtest_count %}
+  <div class="alert alert-warning">
+    Проверить этот способ на прошлых объектах класса «{{ forecast.building_class }}»
+    не по чему: ни у одного из них нет трёх объектов, подписанных не позже
+    него. Насколько прогноз точен, неизвестно — относитесь к цифрам как к
+    ориентиру.
+  </div>
+  {% endif %}
+
   {% if forecast.typical_error_display %}
   <p class="sections-sub history-accuracy">
     <strong>Насколько этому можно верить.</strong>
-    Способ проверен на прошлом: каждый из {{ forecast.backtest_count }}
-    объектов класса по очереди убирался из выборки, и его смета
-    предсказывалась по остальным. Обычная ошибка такого прогноза —
+    Способ проверен на прошлом: смета каждого из {{ forecast.backtest_count }}
+    объектов класса предсказывалась по трём последним объектам, подписанным
+    не позже него, — так же, как сейчас для нового. Обычная ошибка такого
+    прогноза —
     {{ forecast.typical_error_display }} (у половины объектов меньше, у
     половины больше), самая большая — {{ forecast.worst_error_display }}.
     «Вероятный диапазон» — в него попала средняя половина объектов; все
@@ -369,7 +373,7 @@
   {% if forecast.risks %}
   <h3 class="pair-subtitle">
     Зоны риска: где ждать удорожание
-    <span class="sections-sub">как дорожали виды работ у {{ forecast.risk_objects }} {{ 'завершённых' if forecast.increase_completed_only else 'прошлых' }} объектов класса «{{ forecast.building_class }}» и сколько это для нового объекта</span>
+    <span class="sections-sub">все виды работ всех объектов класса «{{ forecast.building_class }}»: как они дорожали у {{ forecast.risk_objects }} объектов с данными об удорожании — завершённых и в работе — и сколько это для нового объекта</span>
   </h3>
   <div class="sections-table-wrap">
     <table class="sections-table history-table">
@@ -422,7 +426,7 @@
 
   <h3 class="pair-subtitle">
     Смета по видам работ
-    <span class="sections-sub">типичная цена за м² в классе «{{ forecast.building_class }}» × {{ forecast.area_display }}</span>
+    <span class="sections-sub">середина цены за м² у трёх последних объектов класса «{{ forecast.building_class }}» × {{ forecast.area_display }}</span>
   </h3>
   <div class="sections-table-wrap">
     <table class="sections-table history-table">
@@ -431,7 +435,7 @@
           <th class="sections-label-col">Вид работ</th>
           <th>Есть у объектов</th>
           <th>Цена за м²</th>
-          <th>Обычно, ₽/м²</th>
+          <th>От и до, ₽/м²</th>
           <th>Сумма{% if forecast.has_extra %} в договоре{% endif %}</th>
           <th>Доля</th>
           {% if forecast.has_extra %}
@@ -455,12 +459,12 @@
           {% endif %}
         </tr>
         {% endfor %}
-        {% if forecast.rare_count %}
+        {% if forecast.rare_count or forecast.reserve_extra %}
         <tr>
           <td class="sections-label-col">
-            <span class="sections-label">Резерв на редкие виды работ</span>
+            <span class="sections-label">{{ 'Резерв на редкие и прочие виды работ' if forecast.reserve_extra else 'Резерв на редкие виды работ' }}</span>
           </td>
-          <td class="sections-value"><span class="sections-number history-note">см. ниже</span></td>
+          <td class="sections-value"><span class="sections-number history-note">{{ 'см. ниже' if forecast.rare_count else '' }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ forecast.reserve_rate_display }}</span></td>
           <td></td>
           <td class="sections-value"><span class="sections-number">{{ forecast.reserve_display }}</span></td>
@@ -495,13 +499,16 @@
     допами» от этого не зависит: это то, во что вид работ обходится в итоге,
     как бы деньги ни делились между договором и допами. На неё и стоит
     смотреть как на реальную стоимость.
+    {% if forecast.reserve_extra %}Допы по видам работ, которых в этой смете
+    нет отдельной строкой, но которые дорожали у других объектов класса, —
+    в строке резерва.{% endif %}
   </p>
   {% endif %}
 
   {% if forecast.rare_count %}
   <h3 class="pair-subtitle">
     Редкие виды работ
-    <span class="sections-sub">есть меньше чем у половины объектов класса; в итог входят резервом — цена, умноженная на долю объектов, где вид работ встречается</span>
+    <span class="sections-sub">есть только у одного из трёх объектов; в итог входят резервом — цена, умноженная на долю объектов, где вид работ встречается</span>
   </h3>
   <div class="sections-table-wrap">
     <table class="sections-table history-table">
@@ -510,7 +517,7 @@
           <th class="sections-label-col">Вид работ</th>
           <th>Есть у объектов</th>
           <th>Цена за м²</th>
-          <th>Обычно, ₽/м²</th>
+          <th>От и до, ₽/м²</th>
           <th>Сумма, если будет</th>
           <th>В резерве</th>
         </tr>
@@ -532,8 +539,8 @@
   {% endif %}
 
   <h3 class="pair-subtitle">
-    На каких объектах построен прогноз
-    <span class="sections-sub">сверху — самые близкие по площади; «вес» — насколько объект учитывается</span>
+    На каких объектах построена смета
+    <span class="sections-sub">три последних по году договора объекта класса; при равном годе — ближайшие по площади</span>
   </h3>
   <div class="sections-table-wrap">
     <table class="sections-table history-table">
@@ -544,7 +551,6 @@
           <th>Площадь</th>
           <th>Цена за м²</th>
           <th>Статус</th>
-          <th>Вес</th>
         </tr>
       </thead>
       <tbody>
@@ -555,7 +561,6 @@
           <td class="sections-value"><span class="sections-number">{{ row.area_display }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ row.rate_display }}</span></td>
           <td class="sections-value"><span class="sections-number{{ '' if row.completed else ' history-note' }}">{{ 'завершён' if row.completed else 'в работе' }}</span></td>
-          <td class="sections-value"><span class="sections-number">{{ row.weight_display }}</span></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -571,7 +576,7 @@
   {% if forecast.backtest %}
   <h3 class="pair-subtitle">
     Проверка на прошлых объектах
-    <span class="sections-sub">что дал бы этот способ для каждого объекта, если бы его сметы ещё не было</span>
+    <span class="sections-sub">что дал бы этот способ для каждого объекта, если бы его сметы ещё не было: по трём последним объектам, подписанным не позже него</span>
   </h3>
   <div class="sections-table-wrap">
     <table class="sections-table history-table">

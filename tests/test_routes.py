@@ -5315,7 +5315,7 @@ def test_history_check_refuses_a_forecast_for_a_class_with_too_few_objects(tmp_p
         "/history-check?set=1&vat_mode=own&new_class=Бизнес&new_area=2000",
     ).get_data(as_text=True)
 
-    assert "прогноз был бы" in body
+    assert "по трём" in body and "последним объектам класса" in body
     assert "Итого смета" not in body
 
 
@@ -5359,3 +5359,15 @@ def test_history_check_forecast_compares_the_new_object_with_the_nearest_one(tmp
     assert "Бетон на м² общей площади" in body
     assert "0,600" in body                      # 600 м³ на 1000 м²
     assert 'name="new_concrete"' in body and 'value="600"' in body
+
+
+def test_history_check_warns_when_the_forecast_could_not_be_checked_on_the_past(tmp_path):
+    client = create_app(tmp_path).test_client()
+    _history_class(tmp_path, [1000, 1000, 1000])
+
+    body = client.get(
+        "/history-check?set=1&vat_mode=own&new_class=Бизнес&new_area=2000",
+    ).get_data(as_text=True)
+
+    assert "Итого смета" in body
+    assert "Насколько прогноз точен, неизвестно" in body
