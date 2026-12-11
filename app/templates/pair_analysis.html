@@ -124,24 +124,6 @@
     {% endfor %}
   </div>
 
-  <div class="pair-analysis-board">
-    <div class="pair-analysis-board-row pair-analysis-board-head">
-      <span></span><span>{{ o.name }}</span><span>{{ b.name }}</span>
-    </div>
-    <div class="pair-analysis-board-row">
-      <span>Площадь по СП, м²</span><span>{{ result.object_area_display }}</span><span>{{ result.base_area_display }}</span>
-    </div>
-    <div class="pair-analysis-board-row">
-      <span>Генподрядчик</span><span>{{ o.contractor or '—' }}</span><span>{{ b.contractor or '—' }}</span>
-    </div>
-    <div class="pair-analysis-board-row">
-      <span>Год подписания</span><span>{{ o.year or '—' }}</span><span>{{ b.year or '—' }}</span>
-    </div>
-    <div class="pair-analysis-board-row">
-      <span>Класс</span><span>{{ o.building_class or '—' }}</span><span>{{ b.building_class or '—' }}</span>
-    </div>
-  </div>
-
   <div class="sections-table-wrap">
     <table class="sections-table investor-summary-table pair-analysis-table">
       <colgroup>
@@ -169,6 +151,24 @@
           <th class="subgroup-th group-total">Цена</th>
         </tr>
       </thead>
+      {# Табло — строками той же таблицы, чтобы значения объекта стояли ровно
+         под его названием в шапке, на тех же трёх столбцах. #}
+      <tbody class="pair-analysis-board-body">
+        {% for label, left, right in (
+          ('Площадь по СП, м²', result.object_area_display, result.base_area_display),
+          ('Генподрядчик', o.contractor or '—', b.contractor or '—'),
+          ('Год подписания', o.year or '—', b.year or '—'),
+          ('Класс', o.building_class or '—', b.building_class or '—'),
+        ) %}
+        <tr>
+          <td class="sections-label-col"><span class="sections-label">{{ label }}</span></td>
+          <td colspan="3" class="pair-analysis-board-value">{{ left }}</td>
+          <td colspan="3" class="pair-analysis-board-value">{{ right }}</td>
+          <td colspan="3"></td>
+          <td></td>
+        </tr>
+        {% endfor %}
+      </tbody>
       <tbody>
         {% for row in result.rows %}
         <tr>

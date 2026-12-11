@@ -4920,26 +4920,6 @@ tbody .label-area.is-empty {
   color: var(--text-100);
 }
 
-.pair-analysis-board {
-  display: grid;
-  gap: 4px;
-  margin: 0 var(--table-edge) 16px;
-  max-width: 720px;
-  font-size: 14px;
-}
-
-.pair-analysis-board-row {
-  display: grid;
-  grid-template-columns: 200px 1fr 1fr;
-  gap: 12px;
-  color: var(--text-100);
-}
-
-.pair-analysis-board-row > span:first-child,
-.pair-analysis-board-head {
-  color: var(--text-500);
-}
-
 .pair-analysis-table .avg-count-note {
   display: block;
 }
@@ -4952,6 +4932,20 @@ tbody .label-area.is-empty {
 
 .pair-analysis-table thead th {
   white-space: normal;
+}
+
+.pair-analysis-table td.pair-analysis-board-value {
+  text-align: center;
+  color: var(--text-100);
+}
+
+.pair-analysis-board-body tr:last-child td {
+  border-bottom: 2px solid var(--border);
+}
+
+.pair-analysis-table th.pair-analysis-explain-th,
+.pair-analysis-table td.pair-analysis-explain {
+  text-align: left;
 }
 
 .pair-analysis-explain {
