@@ -4894,3 +4894,72 @@ tbody .label-area.is-empty {
   flex-basis: 100%;
   margin-top: 4px;
 }
+
+/* --- «Сравнение двух объектов» ------------------------------------------- */
+
+.pair-analysis-picker {
+  grid-template-columns: auto minmax(0, 420px) auto;
+}
+
+.pair-analysis-picker .pair-swap {
+  grid-row: span 2;
+  align-self: center;
+  padding: 6px 12px;
+  font-size: 18px;
+}
+
+.pair-adjust {
+  margin-top: 16px;
+}
+
+.pair-analysis-summary {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-100);
+}
+
+.pair-analysis-board {
+  display: grid;
+  gap: 4px;
+  margin: 0 var(--table-edge) 16px;
+  max-width: 720px;
+  font-size: 14px;
+}
+
+.pair-analysis-board-row {
+  display: grid;
+  grid-template-columns: 200px 1fr 1fr;
+  gap: 12px;
+  color: var(--text-100);
+}
+
+.pair-analysis-board-row > span:first-child,
+.pair-analysis-board-head {
+  color: var(--text-500);
+}
+
+.pair-analysis-table .avg-count-note {
+  display: block;
+}
+
+.pair-analysis-explain-th {
+  min-width: 320px;
+}
+
+.pair-analysis-explain {
+  min-width: 320px;
+  white-space: normal;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-100);
+  vertical-align: top;
+}
+
+.pair-analysis-table td.is-worse .sections-number {
+  color: var(--danger, #d9534f);
+}
+
+.pair-analysis-foot {
+  padding: 12px var(--table-edge) 16px;
+}

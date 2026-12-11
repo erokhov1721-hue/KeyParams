@@ -89,6 +89,18 @@
             </a>
           </li>
           <li class="sidebar-item">
+            <a class="sidebar-link {{ 'is-active' if request.endpoint == 'main.pair_analysis_page' else '' }}"
+               href="{{ url_for('main.pair_analysis_page') }}">
+              <span class="sidebar-link-icon">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="7" height="16" rx="1"/>
+                  <rect x="14" y="8" width="7" height="12" rx="1"/>
+                </svg>
+              </span>
+              <span class="sidebar-link-text">Сравнение двух объектов</span>
+            </a>
+          </li>
+          <li class="sidebar-item">
             <a class="sidebar-link {{ 'is-active' if request.endpoint == 'main.investor_summary_page' else '' }}"
                href="{{ url_for('main.investor_summary_page') }}">
               <span class="sidebar-link-icon">

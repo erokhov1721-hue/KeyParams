@@ -15,8 +15,8 @@ from flask import (
 from . import (
     auth, chart_render, comparison, corrections, cost_increase, estimate, estimate_sections,
     excel_report,
-    extractors, history_check, investor_summary, kp_analysis, master_import, passport as passport_module,
-    pdf_export, pdf_reader, predicted_increase, project_filter, storage, upload_guard, upload_log,
+    extractors, history_check, investor_summary, kp_analysis, master_import, pair_analysis,
+    pair_excel, passport as passport_module, pdf_export, pdf_reader, predicted_increase, project_filter, storage, upload_guard, upload_log,
     workbook_cache,
 )
 from .document_reader import DocxReadError
@@ -651,6 +651,148 @@ def _investor_summary_table(root, slugs, work_key=None, inflation=None):
         work_key=work_key,
         notes_by_slug=notes,
     )
+
+
+def _pair_analysis_adjustments():
+    """Поправки страницы «Сравнение двух объектов»: при первом заходе (в
+    адресе нет ``set``) — единая ставка НДС 22 %, без инфляции; дальше — что
+    выбрано в форме."""
+    if request.args.get("set"):
+        return comparison.adjustments_from_args(request.args)
+    return comparison.Adjustments(vat_rate=comparison.DEFAULT_VAT_RATE)
+
+
+def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
+    """Один объект для ``pair_analysis.build``: стоимости по видам работ с
+    поправками (смета — НДС и инфляция, удорожание — только НДС) и объёмы."""
+    vat = comparison._source_vat(passport)
+    factor, notes = comparison.project_factor(vat, passport.get("year_signed"), adjustments)
+    vat_factor, _ = comparison.project_factor(
+        vat, passport.get("year_signed"), comparison.without_inflation(adjustments),
+    )
+    base = {key: float(value) for key, value in (costs or {}).items()}
+    extra = extra or {}
+    adjusted = {
+        key: base.get(key, 0.0) * factor + extra.get(key, 0.0) * vat_factor
+        for key in base.keys() | extra.keys()
+    }
+    cost_table = master_import.load_cost_table(root, slug)
+    quantities = master_import.quantities_from_cost_table(cost_table) if cost_table else {}
+    for key, value in (
+        ("concrete", _concrete_volume(root, slug, passport)),
+        ("facade", _facade_area(root, slug, passport)),
+    ):
+        if value:
+            quantities[key] = float(value)
+    return {
+        "slug": slug,
+        "name": passport.get("project_name") or slug,
+        "area": passport.get("total_area_sqm") or None,
+        "costs": adjusted,
+        "quantities": quantities,
+        "notes": notes,
+        "contractor": passport.get("general_contractor"),
+        "year": passport.get("year_signed"),
+        "building_class": passport.get("building_class"),
+    }
+
+
+def _pair_analysis_result():
+    """``(выбор на странице, результат или None)`` — общее для страницы и
+    обеих выгрузок, чтобы цифры в них не расходились."""
+    root = _projects_root()
+    slugs = storage.list_project_slugs(root)
+    passports = {slug: _safe_passport(root, slug) for slug in slugs}
+    names = {slug: passports[slug].get("project_name") or slug for slug in slugs}
+    obj, base = request.args.get("obj"), request.args.get("base")
+    obj = obj if obj in passports else None
+    base = base if base in passports else None
+    adjustments = _pair_analysis_adjustments()
+    use_increase = bool(request.args.get("increase_on"))
+    result = None
+    if obj and base and obj != base:
+        pair = [obj, base]
+        costs = _section_costs(root, pair)
+        extra = _history_increase_by_section(root, pair, costs) if use_increase else {}
+        sides = [
+            _pair_analysis_side(root, slug, passports[slug], costs.get(slug), extra.get(slug),
+                                adjustments)
+            for slug in pair
+        ]
+        result = pair_analysis.build(*sides)
+    choice = {
+        "slugs": sorted(slugs, key=lambda slug: names[slug].lower()),
+        "names": names,
+        "obj": obj,
+        "base": base,
+        "adjustments": adjustments,
+        "use_increase": use_increase,
+        "has_projects": bool(slugs),
+    }
+    return choice, result
+
+
+@bp.route("/compare/pair", methods=["GET"])
+def pair_analysis_page():
+    """Сравнение двух объектов по видам работ: почему один дороже другого
+    за м² — за счёт проекта (объёмов) или за счёт цен."""
+    choice, result = _pair_analysis_result()
+    query = request.args.to_dict(flat=False)
+    return render_template(
+        "pair_analysis.html", result=result, query=query, **choice,
+    )
+
+
+@bp.route("/compare/pair/pdf", methods=["GET"])
+def pair_analysis_pdf():
+    choice, result = _pair_analysis_result()
+    if result is None:
+        return redirect(url_for("main.pair_analysis_page", **request.args.to_dict(flat=False)))
+    pdf_bytes = pdf_export.build_pair_analysis_pdf(
+        result, _pair_analysis_conditions(choice),
+    )
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": "attachment; filename=sravnenie_dvuh_obektov.pdf"},
+    )
+
+
+@bp.route("/compare/pair/xlsx", methods=["GET"])
+def pair_analysis_xlsx():
+    choice, result = _pair_analysis_result()
+    if result is None:
+        return redirect(url_for("main.pair_analysis_page", **request.args.to_dict(flat=False)))
+    data = pair_excel.build_workbook(result, _pair_analysis_conditions(choice))
+    return send_file(
+        io.BytesIO(data),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=(
+            f"Сравнение {result['object']['name']} и {result['base']['name']}.xlsx"
+            .replace("/", "-")
+        ),
+    )
+
+
+def _pair_analysis_conditions(choice):
+    """Как посчитано — одной строкой, для подзаголовка выгрузок."""
+    adjustments = choice["adjustments"]
+    parts = []
+    if adjustments.vat_rate is None:
+        parts.append("НДС — у каждого объекта свой")
+    elif adjustments.vat_rate == 0:
+        parts.append("без НДС")
+    else:
+        parts.append(f"НДС приведён к {comparison._percent_text(adjustments.vat_rate)} %")
+    if adjustments.inflation is not None:
+        parts.append(
+            f"смета приведена к ценам {adjustments.target_year} года, инфляция "
+            f"{comparison._percent_text(adjustments.inflation)} % в год"
+        )
+    parts.append("с подписанным и прогнозируемым удорожанием" if choice["use_increase"]
+                 else "по смете (ДГП), без удорожания")
+    return "; ".join(parts) + "."
 
 
 def _investor_summary_options():

@@ -1264,3 +1264,29 @@ def test_a_shared_block_without_own_columns_is_read_as_before(tmp_path):
     # Делить стоимость не по чему — группа читается по обычным правилам.
     assert projects[0]["passport"]["total_area_sqm"] == 600.0
     assert projects[1]["passport"]["total_area_sqm"] is None
+
+
+def _quantity_table(rows):
+    return {"columns": ["Объем", "ДГП"], "rows": [
+        {"number": number, "label": label, "values": {"Объем": volume, "ДГП": 1.0}}
+        for number, label, volume in rows
+    ]}
+
+
+def test_quantities_from_cost_table_read_each_kind_of_works_own_объем():
+    table = _quantity_table([
+        ("2", "Подготовительные работы и содержание площадки", "34 мес в тч ЗОС"),
+        ("2.1", "Банковская гарантия на авансовые платежи", "да"),
+        ("5", "Ж/Б конструкции", 48526.71),
+        ("6", "Металлические конструкции", 204.2),
+        ("9", "Кровли", 10264.5),
+        ("13", "Благоустройство", "да"),
+        (None, "Итого СМР, руб. с НДС с 22%", 1.0),
+    ])
+
+    quantities = master_import.quantities_from_cost_table(table)
+
+    assert quantities["preparation"] == 34.0
+    assert quantities["concrete"] == 48526.71
+    assert quantities["roof"] == 10264.5
+    assert "landscaping" not in quantities

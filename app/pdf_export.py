@@ -1584,6 +1584,134 @@ def build_investor_summary_pdf(table, detail_row=None, show_total=None,
     return buffer.getvalue()
 
 
+# --- сравнение двух объектов по видам работ ---------------------------------
+
+
+def build_pair_analysis_pdf(result, conditions) -> bytes:
+    """«Сравнение двух объектов» — то же, что на экране: итог одной фразой,
+    короткое табло и таблица видов работ с разложением разницы и
+    пояснениями. ``result`` — то, что вернул ``pair_analysis.build``."""
+    _ensure_fonts()
+    styles = _styles()
+    buffer = BytesIO()
+    obj, base = result["object"], result["base"]
+    title = f"Сравнение «{obj['name']}» и «{base['name']}»"
+    doc = SimpleDocTemplate(
+        buffer, pagesize=PAGE_SIZE, title=title,
+        leftMargin=MARGIN, rightMargin=MARGIN, topMargin=MARGIN, bottomMargin=MARGIN,
+    )
+    page_width = PAGE_SIZE[0] - doc.leftMargin - doc.rightMargin
+
+    story = [
+        Paragraph(_esc(title), styles["title"]),
+        Paragraph(_esc(result["summary"]), styles["sub"]),
+        Paragraph(_esc(conditions), styles["sub"]),
+    ]
+    notes = [f"«{side['name']}»: {'; '.join(side['notes'])}" for side in (obj, base) if side["notes"]]
+    if notes:
+        story.append(Paragraph(_esc(". ".join(notes)) + ".", styles["sub"]))
+
+    board = [
+        ["", Paragraph(_esc(obj["name"]), styles["head"]), Paragraph(_esc(base["name"]), styles["head"])],
+        [Paragraph("Площадь по СП, м²", styles["cell"]),
+         Paragraph(result["object_area_display"], styles["cell"]),
+         Paragraph(result["base_area_display"], styles["cell"])],
+    ]
+    for label, key in (("Генподрядчик", "contractor"), ("Год подписания", "year"),
+                       ("Класс", "building_class")):
+        board.append([
+            Paragraph(label, styles["cell"]),
+            Paragraph(_esc(str(obj.get(key) or "—")), styles["cell"]),
+            Paragraph(_esc(str(base.get(key) or "—")), styles["cell"]),
+        ])
+    board_table = Table(board, colWidths=[130, 200, 200], hAlign="LEFT")
+    board_table.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.5, GRID),
+        ("BACKGROUND", (0, 0), (-1, 0), HEAD_BG),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story += [board_table, Spacer(1, 10)]
+
+    label_w, explain_w = 105.0, 235.0
+    num_w = (page_width - label_w - explain_w) / 9
+    col_widths = [label_w] + [num_w] * 9 + [explain_w]
+    groups = (
+        (obj["name"], "head_group_blue", BLUE),
+        (base["name"], "head_group_purple", PURPLE),
+        ("Разница, ₽/м²", "head_group_accent", ACCENT),
+    )
+    group_row = [Paragraph("Вид работ", styles["head"])]
+    subhead_row = [""]
+    for name, style, _color in groups:
+        group_row += [Paragraph(_esc(name), styles[style]), "", ""]
+    for _ in range(2):
+        subhead_row += [Paragraph(text, styles["subhead_right"])
+                        for text in ("₽/м²", "Объём на м²", "Цена за ед.")]
+    subhead_row += [Paragraph(text, styles["subhead_right"]) for text in ("Всего", "Проект", "Цена")]
+    group_row.append(Paragraph("Пояснение", styles["head"]))
+    subhead_row.append("")
+    data = [group_row, subhead_row]
+
+    for row in result["rows"]:
+        line = [Paragraph(_esc(row["label"]), styles["cell"])]
+        for side in (row["object"], row["base"]):
+            line += [
+                Paragraph(side["per_sqm_display"], styles["cell_right"]),
+                Paragraph(side["coef_display"], styles["cell_muted_right"]),
+                Paragraph(side["unit_price_display"], styles["cell_muted_right"]),
+            ]
+        diff = row["diff_display"]
+        if row["dearer"]:
+            diff = f'<font color="{_hex(RED)}">{diff}</font>'
+        line += [
+            Paragraph(diff, styles["cell_right_bold"]),
+            Paragraph(row["volume_display"], styles["cell_right"]),
+            Paragraph(row["price_display"], styles["cell_right"]),
+            Paragraph(_esc(row["explanation"]), styles["cell"]),
+        ]
+        data.append(line)
+    for total in result["totals"]:
+        data.append([
+            Paragraph(_esc(total["label"]), styles["cell_label"]),
+            Paragraph(total["object"]["per_sqm_display"], styles["cell_right_bold"]), "", "",
+            Paragraph(total["base"]["per_sqm_display"], styles["cell_right_bold"]), "", "",
+            Paragraph(total["diff_display"], styles["cell_right_bold"]),
+            Paragraph(total["volume_display"], styles["cell_right"]),
+            Paragraph(total["price_display"], styles["cell_right"]),
+            Paragraph(f"Не разложено: {total['rest_display']}", styles["cell"]),
+        ])
+
+    table = Table(data, colWidths=col_widths, repeatRows=2)
+    style = [
+        ("GRID", (0, 0), (-1, -1), 0.5, GRID),
+        ("BACKGROUND", (0, 0), (0, 1), HEAD_BG),
+        ("SPAN", (0, 0), (0, 1)),
+        ("BACKGROUND", (-1, 0), (-1, 1), HEAD_BG),
+        ("SPAN", (-1, 0), (-1, 1)),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("BACKGROUND", (0, -len(result["totals"])), (-1, -1), HEAD_BG),
+    ]
+    for index, (_name, _style, color) in enumerate(groups):
+        col = 1 + index * 3
+        style.append(("SPAN", (col, 0), (col + 2, 0)))
+        style.append(("BACKGROUND", (col, 0), (col + 2, 1), _fade(color, 0.88)))
+    table.setStyle(TableStyle(style))
+    story += [table, Spacer(1, 6), Paragraph(
+        "Объём на м² — объём вида работ на 1 м² общей площади (месяцы и лифты — на "
+        "10 000 м²). «Проект» — часть разницы от другого объёма при цене базы, "
+        "«Цена» — от другой цены за единицу при объёме объекта. Бетон — стоимость "
+        "«Монолит + МК» на м³ бетона.",
+        styles["sub"],
+    )]
+    doc.build(story, onFirstPage=_draw_logo, onLaterPages=_draw_logo)
+    return buffer.getvalue()
+
+
 # --- рейтинг предложений (Анализ КП) ----------------------------------------
 
 

@@ -3867,7 +3867,8 @@ def test_one_project_alone_gets_no_pair_cards(tmp_path):
 
     body = client.get(f"/compare?slug={slug}").get_data(as_text=True)
 
-    assert "Сравнение двух объектов" not in body
+    # Блок пары на самой странице; одноимённый пункт меню слева — не он.
+    assert 'id="compare-pair"' not in body
 
 
 # --- удорожание объекта ----------------------------------------------------
@@ -5488,3 +5489,83 @@ def test_investor_summary_pdf_by_one_kind_of_work(tmp_path):
 
     assert whole.status_code == 200 and whole.data.startswith(b"%PDF")
     assert one.status_code == 200 and one.data.startswith(b"%PDF")
+
+
+# --- Сравнение двух объектов --------------------------------------------------
+
+
+_PAIR_ROWS_A = [
+    {"number": "9", "label": "Кровли",
+     "values": {"Объем": 200.0, "ДГП": 200_000.0, "ИТОГО ДС": None, "Предполагаемое ДС": None}},
+    {"number": "12", "label": "Инженерные системы",
+     "values": {"Объем": 1000.0, "ДГП": 30_000.0, "ИТОГО ДС": None, "Предполагаемое ДС": None}},
+]
+_PAIR_ROWS_B = [
+    {"number": "9", "label": "Кровли",
+     "values": {"Объем": 200.0, "ДГП": 160_000.0, "ИТОГО ДС": None, "Предполагаемое ДС": None}},
+    {"number": "12", "label": "Инженерные системы",
+     "values": {"Объем": 2000.0, "ДГП": 40_000.0, "ИТОГО ДС": None, "Предполагаемое ДС": None}},
+]
+
+
+def _pair_objects(tmp_path):
+    a = _apply_master_import_with_rows(tmp_path, "ОбъектА", _PAIR_ROWS_A, total_area_sqm=1000.0)
+    b = _apply_master_import_with_rows(tmp_path, "ОбъектБ", _PAIR_ROWS_B, total_area_sqm=2000.0)
+    return a, b
+
+
+def test_pair_analysis_is_in_the_menu(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    _make_project_with_passport(tmp_path, "А")
+
+    body = client.get("/").get_data(as_text=True)
+
+    assert "Сравнение двух объектов" in body
+    assert "/compare/pair" in body
+
+
+def test_pair_analysis_explains_the_difference(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+
+    body = client.get(f"/compare/pair?obj={a}&base={b}").get_data(as_text=True)
+
+    # Кровля: 0,2 против 0,1 м² на м², 1 000 против 800 ₽ за м².
+    assert "Кровли на 1 м² здания: 0,20 против 0,10 м²" in body
+    assert "Считается на всю площадь здания" in body
+    assert "«ОбъектА» дороже «ОбъектБ»" in body
+    assert "Сохранить в Excel" in body
+
+
+def test_pair_analysis_asks_for_two_different_objects(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, _b = _pair_objects(tmp_path)
+
+    same = client.get(f"/compare/pair?obj={a}&base={a}").get_data(as_text=True)
+    none = client.get("/compare/pair?obj=нет-такого").get_data(as_text=True)
+
+    assert "Выбран один и тот же объект" in same
+    assert "Выберите два объекта" in none
+
+
+def test_pair_analysis_exports_pdf_and_excel(tmp_path):
+    import io
+    import openpyxl
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+
+    pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}")
+    xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}")
+    missing = client.get("/compare/pair/pdf")
+
+    assert pdf.status_code == 200 and pdf.data.startswith(b"%PDF")
+    assert xlsx.status_code == 200
+    ws = openpyxl.load_workbook(io.BytesIO(xlsx.data)).active
+    texts = [str(cell.value) for row in ws.iter_rows() for cell in row if cell.value]
+    assert any("Кровли на 1 м² здания" in text for text in texts)
+    assert missing.status_code == 302

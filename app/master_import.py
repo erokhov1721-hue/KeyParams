@@ -1178,6 +1178,38 @@ def facade_area_from_cost_table(cost_table):
     return _volume_for_category(cost_table, "facade", "фасад")
 
 
+_LEADING_FIGURE_RE = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def quantities_from_cost_table(cost_table):
+    """``{вид работ: объём}`` — колонка «Объем» по строке каждого вида работ:
+    то, на что делится стоимость вида работ, чтобы получить цену за единицу.
+
+    Бетон — строка «Ж/Б конструкции», без металлоконструкций (у них тонны,
+    а не м³). Подготовительные работы — срок: число месяцев из текста вроде
+    «33 мес в тч ЗОС». У остальных — первая строка вида работ с числом;
+    текст («да», «Исключено…») объёмом не считается.
+    """
+    quantities = {}
+    for row in cost_table.get("rows", []):
+        label = row.get("label") or ""
+        if estimate_sections.is_total_marker(label):
+            continue
+        key = estimate_sections.classify(label)
+        if key is None or key in quantities:
+            continue
+        if key == "concrete" and "ж/б" not in label.lower():
+            continue
+        value = row.get("values", {}).get(VOLUME_COLUMN_KEY)
+        if key == "preparation" and isinstance(value, str):
+            match = _LEADING_FIGURE_RE.search(value)
+            value = float(match.group().replace(",", ".")) if match else None
+        amount = _row_amount({"values": {VOLUME_COLUMN_KEY: value}}, VOLUME_COLUMN_KEY)
+        if amount:
+            quantities[key] = float(amount)
+    return quantities
+
+
 def _version_columns(cost_table):
     """The block's own version columns, without the «..., руб/м²» ones
     that only repeat a version per square meter."""

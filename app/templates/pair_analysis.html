@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Сравнение двух объектов{% endblock %}
+{% block main_extra_class %}container-wide pair-analysis-page{% endblock %}
+{% block header_actions %}
+{% if result %}
+<a class="btn btn-secondary" href="{{ url_for('main.pair_analysis_xlsx', **query) }}" download>Сохранить в Excel</a>
+<a class="btn btn-secondary" href="{{ url_for('main.pair_analysis_pdf', **query) }}" download>Сохранить в PDF</a>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Сравнение двух объектов</h1>
+    <p class="page-sub">
+      Почему один объект дороже другого за м² — по каждому виду работ.
+      Разница раскладывается на две части: за счёт проекта (сколько этого
+      вида работ приходится на 1 м² здания) и за счёт цены (сколько стоит
+      единица работ у подрядчика). Вместе они дают всю разницу.
+    </p>
+  </div>
+</div>
+
+{% if not has_projects %}
+<div class="card empty-state">
+  <p class="empty-title">Сравнивать пока не с чем</p>
+  <p class="empty-sub">Заведите хотя бы два проекта.</p>
+  <a class="btn btn-primary" href="{{ url_for('main.new_project_form') }}">+ Создать проект</a>
+</div>
+{% else %}
+
+<form class="card object-picker-card" method="get" action="{{ url_for('main.pair_analysis_page') }}">
+  <input type="hidden" name="set" value="1">
+  <div class="object-picker pair-analysis-picker">
+    <label class="object-picker-label" for="pair-obj">Объект</label>
+    <select id="pair-obj" name="obj" class="object-picker-select" onchange="this.form.submit()">
+      <option value="">Выберите объект…</option>
+      {% for slug in slugs %}
+      <option value="{{ slug }}" {{ 'selected' if slug == obj }}>{{ names[slug] }}</option>
+      {% endfor %}
+    </select>
+    <button type="button" class="btn btn-secondary pair-swap" id="pair-swap"
+            title="Поменять местами объект и базу">⇅</button>
+    <label class="object-picker-label" for="pair-base">С чем сравниваем</label>
+    <select id="pair-base" name="base" class="object-picker-select" onchange="this.form.submit()">
+      <option value="">Выберите объект…</option>
+      {% for slug in slugs %}
+      <option value="{{ slug }}" {{ 'selected' if slug == base }}>{{ names[slug] }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="adjust-form pair-adjust">
+    <div class="adjust-radio-group">
+      <span class="adjust-radio-group-label">НДС</span>
+      <label class="adjust-radio">
+        <input type="radio" name="vat_mode" value="own" {{ 'checked' if adjustments.vat_mode == 'own' }}>
+        <span class="adjust-radio-label">своя ставка</span>
+      </label>
+      <label class="adjust-radio">
+        <input type="radio" name="vat_mode" value="net" {{ 'checked' if adjustments.vat_mode == 'net' }}>
+        <span class="adjust-radio-label">без НДС</span>
+      </label>
+      <label class="adjust-radio">
+        <input type="radio" name="vat_mode" value="custom" {{ 'checked' if adjustments.vat_mode == 'custom' }}>
+        <span class="adjust-radio-label">единая ставка</span>
+        <input class="adjust-input" type="text" name="vat" inputmode="decimal" value="{{ adjustments.vat_display }}">
+        <span class="adjust-unit">%</span>
+      </label>
+    </div>
+    <label class="adjust-toggle">
+      <input type="checkbox" name="inflation_on" value="1" {{ 'checked' if adjustments.inflation is not none }}>
+      <span>Смета с инфляцией</span>
+      <input class="adjust-input" type="text" name="inflation" inputmode="decimal" value="{{ adjustments.inflation_display }}">
+      <span class="adjust-unit">% в год к</span>
+      <input class="adjust-input adjust-year" type="text" name="year" inputmode="numeric" value="{{ adjustments.target_year }}">
+    </label>
+    <label class="adjust-toggle">
+      <input type="checkbox" name="increase_on" value="1" {{ 'checked' if use_increase }}>
+      <span>С удорожанием (подписанным и прогнозируемым)</span>
+    </label>
+    <button type="submit" class="btn btn-secondary">Применить</button>
+  </div>
+</form>
+
+{% if not result %}
+<div class="card empty-state">
+  {% if obj and base and obj == base %}
+  <p class="empty-title">Выбран один и тот же объект</p>
+  <p class="empty-sub">Выберите для сравнения другой объект.</p>
+  {% else %}
+  <p class="empty-title">Выберите два объекта</p>
+  <p class="empty-sub">Объект — тот, чью цену объясняем; «с чем сравниваем» — база.</p>
+  {% endif %}
+</div>
+{% else %}
+{% set o = result.object %}
+{% set b = result.base %}
+
+<div class="card sections-card">
+  <div class="sections-head">
+    <h2 class="chart-title">«{{ o.name }}» против «{{ b.name }}»</h2>
+    <p class="pair-analysis-summary">{{ result.summary }}</p>
+    {% for side in (o, b) %}
+    {% if side.notes %}
+    <p class="sections-sub">«{{ side.name }}»: {{ side.notes | join('; ') }}.</p>
+    {% endif %}
+    {% endfor %}
+  </div>
+
+  <div class="pair-analysis-board">
+    <div class="pair-analysis-board-row pair-analysis-board-head">
+      <span></span><span>{{ o.name }}</span><span>{{ b.name }}</span>
+    </div>
+    <div class="pair-analysis-board-row">
+      <span>Площадь по СП, м²</span><span>{{ result.object_area_display }}</span><span>{{ result.base_area_display }}</span>
+    </div>
+    <div class="pair-analysis-board-row">
+      <span>Генподрядчик</span><span>{{ o.contractor or '—' }}</span><span>{{ b.contractor or '—' }}</span>
+    </div>
+    <div class="pair-analysis-board-row">
+      <span>Год подписания</span><span>{{ o.year or '—' }}</span><span>{{ b.year or '—' }}</span>
+    </div>
+    <div class="pair-analysis-board-row">
+      <span>Класс</span><span>{{ o.building_class or '—' }}</span><span>{{ b.building_class or '—' }}</span>
+    </div>
+  </div>
+
+  <div class="sections-table-wrap">
+    <table class="sections-table pair-analysis-table">
+      <thead>
+        <tr>
+          <th class="sections-label-col" rowspan="2">Вид работ</th>
+          <th colspan="3" class="group-th group-smeta">{{ o.name }}</th>
+          <th colspan="3" class="group-th group-other">{{ b.name }}</th>
+          <th colspan="3" class="group-th group-total">Разница, ₽/м²</th>
+          <th rowspan="2" class="pair-analysis-explain-th">Пояснение</th>
+        </tr>
+        <tr>
+          <th class="subgroup-th group-smeta">₽/м²</th>
+          <th class="subgroup-th group-smeta">Объём на м²</th>
+          <th class="subgroup-th group-smeta">Цена за ед.</th>
+          <th class="subgroup-th group-other">₽/м²</th>
+          <th class="subgroup-th group-other">Объём на м²</th>
+          <th class="subgroup-th group-other">Цена за ед.</th>
+          <th class="subgroup-th group-total">Всего</th>
+          <th class="subgroup-th group-total">Проект</th>
+          <th class="subgroup-th group-total">Цена</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in result.rows %}
+        <tr>
+          <td class="sections-label-col">
+            <span class="sections-label" title="{{ row.label }}">{{ row.label }}</span>
+            {% if row.coef_unit %}<span class="avg-count-note">объём — {{ row.coef_unit }}</span>{% endif %}
+          </td>
+          {% for side in (row.object, row.base) %}
+          <td class="sections-value">
+            <span class="sections-number">{{ side.per_sqm_display }}</span>
+            <span class="avg-count-note">{{ side.cost_display }}</span>
+          </td>
+          <td class="sections-value col-per-sqm">
+            <span class="sections-number">{{ side.coef_display }}</span>
+            {% if side.qty %}<span class="avg-count-note">{{ side.qty_display }}</span>{% endif %}
+          </td>
+          <td class="sections-value col-per-sqm"><span class="sections-number">{{ side.unit_price_display }}</span></td>
+          {% endfor %}
+          <td class="sections-value col-total-cost{{ ' is-worse' if row.dearer }}"><span class="sections-number">{{ row.diff_display }}</span></td>
+          <td class="sections-value"><span class="sections-number">{{ row.volume_display }}</span></td>
+          <td class="sections-value"><span class="sections-number">{{ row.price_display }}</span></td>
+          <td class="pair-analysis-explain">{{ row.explanation }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        {% for total in result.totals %}
+        <tr>
+          <td class="sections-label-col">{{ total.label }}</td>
+          <td class="sections-value">
+            <span class="sections-number">{{ total.object.per_sqm_display }}</span>
+            <span class="avg-count-note">{{ total.object.cost_display }}</span>
+          </td>
+          <td class="sections-value"></td><td class="sections-value"></td>
+          <td class="sections-value">
+            <span class="sections-number">{{ total.base.per_sqm_display }}</span>
+            <span class="avg-count-note">{{ total.base.cost_display }}</span>
+          </td>
+          <td class="sections-value"></td><td class="sections-value"></td>
+          <td class="sections-value"><span class="sections-number">{{ total.diff_display }}</span></td>
+          <td class="sections-value"><span class="sections-number">{{ total.volume_display }}</span></td>
+          <td class="sections-value"><span class="sections-number">{{ total.price_display }}</span></td>
+          <td class="pair-analysis-explain">Не разложено: {{ total.rest_display }}</td>
+        </tr>
+        {% endfor %}
+      </tfoot>
+    </table>
+  </div>
+  <p class="sections-sub pair-analysis-foot">
+    Объём на м² — сколько этого вида работ приходится на 1 м² общей площади
+    (месяцы и лифты — на 10 000 м²). «Проект» — часть разницы от другого
+    объёма при цене базы, «Цена» — от другой цены за единицу при объёме
+    объекта. Бетон — стоимость «Монолит + МК» на м³ бетона.
+  </p>
+</div>
+{% endif %}
+
+<script>
+  (function () {
+    var swap = document.getElementById('pair-swap');
+    if (!swap) return;
+    swap.addEventListener('click', function () {
+      var a = document.getElementById('pair-obj');
+      var b = document.getElementById('pair-base');
+      var value = a.value;
+      a.value = b.value;
+      b.value = value;
+      swap.form.submit();
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}
