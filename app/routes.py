@@ -704,9 +704,16 @@ def _pair_analysis_result():
     slugs = storage.list_project_slugs(root)
     passports = {slug: _safe_passport(root, slug) for slug in slugs}
     names = {slug: passports[slug].get("project_name") or slug for slug in slugs}
+    # Тот же фильтр по генподрядчику, классу, году и статусу, что у «Сводки
+    # по удорожанию»: сужает оба списка объектов.
+    filters = project_filter.build(passports, request.args)
+    allowed = set(filters["slugs"])
     obj, base = request.args.get("obj"), request.args.get("base")
-    obj = obj if obj in passports else None
-    base = base if base in passports else None
+    obj = obj if obj in allowed else None
+    base = base if base in allowed else None
+    work_key = request.args.get("work") or None
+    if work_key not in estimate_sections.CATEGORY_LABELS:
+        work_key = None
     adjustments = _pair_analysis_adjustments()
     use_increase = bool(request.args.get("increase_on"))
     result = None
@@ -719,9 +726,15 @@ def _pair_analysis_result():
                                 adjustments)
             for slug in pair
         ]
-        result = pair_analysis.build(*sides)
+        result = pair_analysis.build(*sides, work_key=work_key)
     choice = {
-        "slugs": sorted(slugs, key=lambda slug: names[slug].lower()),
+        "slugs": sorted(filters["slugs"], key=lambda slug: names[slug].lower()),
+        "filters": filters,
+        "work_key": work_key,
+        "work_choices": [
+            (key, estimate_sections.CATEGORY_LABELS[key])
+            for key in estimate_sections.CATEGORY_KEYS
+        ],
         "names": names,
         "obj": obj,
         "base": base,
@@ -738,8 +751,19 @@ def pair_analysis_page():
     за м² — за счёт проекта (объёмов) или за счёт цен."""
     choice, result = _pair_analysis_result()
     query = request.args.to_dict(flat=False)
+    # Всё, что держит адрес помимо фильтра (объекты, вид работ, поправки), —
+    # чтобы фильтр, его чипы и «Сбросить» этого не теряли.
+    keep = [
+        (name, value)
+        for name, values in query.items() if name not in project_filter.GROUP_KEYS
+        for value in values
+    ]
     return render_template(
         "pair_analysis.html", result=result, query=query, **choice,
+        list_url=url_for("main.pair_analysis_page"),
+        filter_keep=keep,
+        filter_keep_query=urlencode(keep),
+        filter_params=_filter_params(choice["filters"]),
     )
 
 
@@ -792,6 +816,8 @@ def _pair_analysis_conditions(choice):
         )
     parts.append("с подписанным и прогнозируемым удорожанием" if choice["use_increase"]
                  else "по смете (ДГП), без удорожания")
+    if choice["work_key"]:
+        parts.append(f"только вид работ «{estimate_sections.CATEGORY_LABELS[choice['work_key']]}»")
     return "; ".join(parts) + "."
 
 

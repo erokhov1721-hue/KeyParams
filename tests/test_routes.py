@@ -5569,3 +5569,45 @@ def test_pair_analysis_exports_pdf_and_excel(tmp_path):
     texts = [str(cell.value) for row in ws.iter_rows() for cell in row if cell.value]
     assert any("Кровли на 1 м² здания" in text for text in texts)
     assert missing.status_code == 302
+
+
+def _set_contractor(root, slug, contractor):
+    from app import passport as passport_module, storage
+
+    path = storage.passport_path(root, slug)
+    data = passport_module.load_passport(path)
+    data["general_contractor"] = contractor
+    passport_module.save_passport(data, path)
+
+
+def test_pair_analysis_filter_narrows_the_object_lists(tmp_path):
+    from app import project_filter
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+    _set_contractor(tmp_path, a, "АНТТЕК")
+    _set_contractor(tmp_path, b, "ГЭС")
+    key = next(k for k, field, _l, _o in project_filter.GROUPS if field == "general_contractor")
+
+    body = client.get(f"/compare/pair?{key}=АНТТЕК").get_data(as_text=True)
+    picker = body[body.index('id="pair-obj"'):body.index('id="pair-base"')]
+
+    assert f'value="{a}"' in picker
+    assert f'value="{b}"' not in picker
+    assert 'id="filter-panel"' in body
+
+
+def test_pair_analysis_by_one_kind_of_work(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+
+    body = client.get(f"/compare/pair?obj={a}&base={b}&work=roof").get_data(as_text=True)
+    xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}&work=roof")
+
+    assert '<option value="roof" selected>' in body
+    assert "Кровли на 1 м² здания" in body
+    assert "Считается на всю площадь здания" not in body   # инженерные системы ушли
+    assert "Итого: Кровли" in body
+    assert xlsx.status_code == 200

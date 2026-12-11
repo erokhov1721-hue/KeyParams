@@ -106,3 +106,15 @@ def test_volumes_far_apart_are_flagged_not_split():
 
     assert row["volume_effect"] is None
     assert row["explanation"].startswith("Объёмы несопоставимы: 907 против 95 810 м³")
+
+
+def test_one_kind_of_work_narrows_the_table_and_the_summary():
+    obj = _side("Тушино", 1000.0, {"roof": 200_000.0, "facade": 900_000.0}, {"roof": 200.0})
+    base = _side("СБ6", 1000.0, {"roof": 100_000.0, "facade": 100_000.0}, {"roof": 100.0})
+
+    result = pair_analysis.build(obj, base, work_key="roof")
+
+    assert [row["key"] for row in result["rows"]] == ["roof"]
+    assert len(result["totals"]) == 1
+    assert result["totals"][0]["diff_per_sqm"] == pytest.approx(100.0)
+    assert result["summary"].startswith("«Тушино» дороже «СБ6» на 100 ₽/м²")

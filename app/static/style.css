@@ -626,7 +626,8 @@ a {
    правка .container-wide самого по себе, — у него ещё сравнение и сравнение
    со средним по классу, и там та ширина уже подобрана под их таблицы. */
 .container-wide.investor-summary-page,
-.container-wide.kp-analysis-page {
+.container-wide.kp-analysis-page,
+.container-wide.pair-analysis-page {
   max-width: 1728px;
 }
 
@@ -4943,12 +4944,17 @@ tbody .label-area.is-empty {
   display: block;
 }
 
-.pair-analysis-explain-th {
-  min-width: 320px;
+/* Раскладка столбцов — как у «Сводки по удорожанию»: доли от ширины
+   карточки, а не по содержимому. Пояснение переносится внутри столбца. */
+.pair-analysis-table .col-w-label { width: 15%; }
+.pair-analysis-table .col-w-num { width: 6.6%; }
+.pair-analysis-table .col-w-explain { width: 25.6%; }
+
+.pair-analysis-table thead th {
+  white-space: normal;
 }
 
 .pair-analysis-explain {
-  min-width: 320px;
   white-space: normal;
   font-size: 13px;
   line-height: 1.45;
@@ -4962,4 +4968,17 @@ tbody .label-area.is-empty {
 
 .pair-analysis-foot {
   padding: 12px var(--table-edge) 16px;
+}
+
+.pair-analysis-filter-row {
+  margin-bottom: 14px;
+}
+
+.pair-analysis-filter-row .filter-bar {
+  margin-bottom: 0;
+  min-height: 0;
+}
+
+.pair-analysis-picker #pair-work {
+  grid-column: 2;
 }

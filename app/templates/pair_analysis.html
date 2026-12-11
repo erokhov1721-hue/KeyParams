@@ -30,6 +30,13 @@
 
 <form class="card object-picker-card" method="get" action="{{ url_for('main.pair_analysis_page') }}">
   <input type="hidden" name="set" value="1">
+  {# Выбранный фильтр едет с формой, иначе смена объекта его сбрасывала бы. #}
+  {% for name, value in filter_params %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
+  <div class="pair-analysis-filter-row">
+    {% include "_project_filter_bar.html" %}
+  </div>
   <div class="object-picker pair-analysis-picker">
     <label class="object-picker-label" for="pair-obj">Объект</label>
     <select id="pair-obj" name="obj" class="object-picker-select" onchange="this.form.submit()">
@@ -45,6 +52,13 @@
       <option value="">Выберите объект…</option>
       {% for slug in slugs %}
       <option value="{{ slug }}" {{ 'selected' if slug == base }}>{{ names[slug] }}</option>
+      {% endfor %}
+    </select>
+    <label class="object-picker-label" for="pair-work">Вид работ</label>
+    <select id="pair-work" name="work" class="object-picker-select" onchange="this.form.submit()">
+      <option value="">Все виды работ</option>
+      {% for key, label in work_choices %}
+      <option value="{{ key }}" {{ 'selected' if key == work_key }}>{{ label }}</option>
       {% endfor %}
     </select>
   </div>
@@ -82,14 +96,17 @@
   </div>
 </form>
 
+{% include "_project_filter_panel.html" %}
+
 {% if not result %}
 <div class="card empty-state">
   {% if obj and base and obj == base %}
   <p class="empty-title">Выбран один и тот же объект</p>
   <p class="empty-sub">Выберите для сравнения другой объект.</p>
-  {% else %}
+  {% elif slugs %}
   <p class="empty-title">Выберите два объекта</p>
-  <p class="empty-sub">Объект — тот, чью цену объясняем; «с чем сравниваем» — база.</p>
+  <p class="empty-sub">Объект — тот, чью цену объясняем; «с чем сравниваем» — база.
+    {% if filters.any %}В списках — только объекты, подходящие под фильтр.{% endif %}</p>
   {% endif %}
 </div>
 {% else %}
@@ -126,7 +143,12 @@
   </div>
 
   <div class="sections-table-wrap">
-    <table class="sections-table pair-analysis-table">
+    <table class="sections-table investor-summary-table pair-analysis-table">
+      <colgroup>
+        <col class="col-w-label">
+        {% for _ in range(9) %}<col class="col-w-num">{% endfor %}
+        <col class="col-w-explain">
+      </colgroup>
       <thead>
         <tr>
           <th class="sections-label-col" rowspan="2">Вид работ</th>
