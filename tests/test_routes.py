@@ -5086,7 +5086,7 @@ def test_investor_summary_pdf_follows_the_filter(tmp_path, monkeypatch):
     _make_project_with_passport(tmp_path, "Комфорт-объект", building_class="Комфорт")
     seen = {}
 
-    def fake_pdf(table, detail_row):
+    def fake_pdf(table, detail_row, **_options):
         seen["labels"] = [row["label"] for row in table["rows"]]
         return b"%PDF-fake"
 
@@ -5371,3 +5371,120 @@ def test_history_check_warns_when_the_forecast_could_not_be_checked_on_the_past(
 
     assert "Итого смета" in body
     assert "Насколько прогноз точен, неизвестно" in body
+
+
+# --- Сводка по удорожанию: один вид работ, инфляция --------------------------
+
+
+_TWO_WORKS_ROWS = [
+    {
+        "number": "3", "label": "Устройство котлована",
+        "values": {"Объем": 1.0, "ДГП": 2_000_000.0, "ИТОГО ДС": 2_500_000.0,
+                   "Предполагаемое ДС": 2_700_000.0},
+    },
+    {
+        "number": "8", "label": "Фасад",
+        "values": {"Объем": 1.0, "ДГП": 10_000_000.0, "ИТОГО ДС": 11_000_000.0,
+                   "Предполагаемое ДС": 12_000_000.0},
+    },
+]
+
+
+def test_investor_summary_by_one_kind_of_work_shows_only_its_figures(tmp_path):
+    from app import passport as passport_module
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    _apply_master_import_with_rows(tmp_path, "ДваВида", _TWO_WORKS_ROWS)
+
+    body = client.get("/investors?work=excavation").get_data(as_text=True)
+
+    assert '<option value="excavation" selected>Устройство котлована</option>' in body
+    assert f"{passport_module.format_number(2_000_000)} ₽" in body   # смета котлована
+    assert f"{passport_module.format_number(2_700_000)} ₽" in body   # итог котлована
+    assert f"{passport_module.format_number(10_000_000)} ₽" not in body  # фасада нет
+    # Карточки «смета и удорожание» объекта по одному виду работ нет.
+    assert 'class="card investor-detail"' not in body
+    # PDF несёт тот же вид работ.
+    assert "work=excavation" in body
+
+
+def test_investor_summary_ignores_an_unknown_kind_of_work(tmp_path):
+    from app import passport as passport_module
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    _apply_master_import_with_rows(tmp_path, "ДваВида", _TWO_WORKS_ROWS)
+
+    body = client.get("/investors?work=нет-такого").get_data(as_text=True)
+
+    assert f"{passport_module.format_number(12_000_000)} ₽" in body   # смета целиком
+
+
+def test_investor_summary_total_shows_the_average_per_sqm(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    _apply_master_import_with_rows(tmp_path, "ДваВида", _TWO_WORKS_ROWS, total_area_sqm=1000.0)
+
+    body = client.get("/investors?work=excavation").get_data(as_text=True)
+    footer = body[body.index("<tfoot>"):body.index("</tfoot>")]
+
+    # 2 000 000 ₽ сметы котлована на 1 000 м².
+    assert ">2 000<" in footer.replace(" ", " ").replace(" ", " ")
+
+
+def test_investor_summary_inflation_brings_only_the_estimate_to_this_year(tmp_path):
+    from app import comparison, passport as passport_module, storage
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    slug = _apply_master_import_with_rows(tmp_path, "СГодом", _TWO_WORKS_ROWS)
+    path = storage.passport_path(tmp_path, slug)
+    data = passport_module.load_passport(path)
+    data["year_signed"] = str(comparison.default_target_year() - 1)
+    passport_module.save_passport(data, path)
+
+    body = client.get(
+        "/investors?work=excavation&inflation_on=1&inflation=10"
+    ).get_data(as_text=True)
+
+    # Смета 2 млн × 1,1 = 2,2 млн; удорожание (2,5 и 2,7 млн) — как есть:
+    # итог 2,2 + 2,5 + 2,7 = 7,4 млн, а не 7,2.
+    assert f"{passport_module.format_number(2_200_000)} ₽" in body
+    assert f"{passport_module.format_number(7_400_000)} ₽" in body
+    assert "инфляция 10 %" in body
+
+
+def test_investor_summary_inflation_leaves_objects_without_a_year_out_of_the_total(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    _apply_master_import_with_rows(tmp_path, "БезГода", _TWO_WORKS_ROWS)
+
+    body = client.get("/investors?inflation_on=1").get_data(as_text=True)
+
+    assert "Без инфляции" in body
+    assert "Не вошли в «Итого»" in body
+
+
+def test_investor_summary_filter_keeps_the_kind_of_work(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    _apply_master_import_with_rows(tmp_path, "ДваВида", _TWO_WORKS_ROWS)
+
+    body = client.get("/investors?work=excavation").get_data(as_text=True)
+    panel = body[body.index('id="filter-panel"'):]
+    panel = panel[:panel.index("</form>")]
+
+    assert '<input type="hidden" name="work" value="excavation">' in panel
+
+
+def test_investor_summary_pdf_by_one_kind_of_work(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    slug = _apply_master_import_with_rows(tmp_path, "ДваВида", _TWO_WORKS_ROWS)
+
+    whole = client.get("/investors/pdf?work=excavation&inflation_on=1")
+    one = client.get(f"/investors/pdf?work=excavation&slug={slug}")
+
+    assert whole.status_code == 200 and whole.data.startswith(b"%PDF")
+    assert one.status_code == 200 and one.data.startswith(b"%PDF")

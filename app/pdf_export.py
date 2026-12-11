@@ -1313,8 +1313,11 @@ def _investor_summary_table_block(table, styles, page_width, show_total=True):
     data = [group_row, subhead_row]
 
     for row in table["rows"]:
+        label = _esc(row["label"])
+        if row.get("note"):
+            label += f'<br/><font color="{_hex(MUTED)}" size="7">{_esc(row["note"])}</font>'
         data.append([
-            Paragraph(_esc(row["label"]), styles["cell"]),
+            Paragraph(label, styles["cell"]),
             Paragraph(row["area_display"], styles["cell_right"]),
             Paragraph(row["estimate_display"], styles["cell_right"]),
             Paragraph(row["estimate_per_sqm_display"], styles["cell_muted_right"]),
@@ -1331,9 +1334,8 @@ def _investor_summary_table_block(table, styles, page_width, show_total=True):
 
     # Строка «Итого» суммирует все объекты сводки — там, где выбран один
     # объект (на экране это фильтр, здесь ``show_total=False``), она не
-    # отвечает ни на какой вопрос и в файл не попадает. «₽/м²» в ней пусто,
-    # как и на экране: единого способа сложить эту величину по объектам
-    # разной площади нет.
+    # отвечает ни на какой вопрос и в файл не попадает. «₽/м²» в ней —
+    # средняя по выборке: сумма денег на сумму площадей, как и на экране.
     if show_total:
         total = table["total"]
         data.append([
@@ -1346,27 +1348,27 @@ def _investor_summary_table_block(table, styles, page_width, show_total=True):
                 Paragraph(total["estimate_display"], styles["cell_right"]),
                 Paragraph(f'{total["estimate_count"]} из {total["count"]}', styles["note"]),
             ],
-            "",
+            Paragraph(total["estimate_per_sqm_display"], styles["cell_muted_right"]),
             [
                 Paragraph(total["other_display"], styles["cell_right"]),
                 Paragraph(f'{total["other_count"]} из {total["count"]}', styles["note"]),
             ],
-            "",
+            Paragraph(total["other_per_sqm_display"], styles["cell_muted_right"]),
             [
                 Paragraph(total["signed_display"], styles["cell_right"]),
                 Paragraph(f'{total["signed_count"]} из {total["count"]}', styles["note"]),
             ],
-            "",
+            Paragraph(total["signed_per_sqm_display"], styles["cell_muted_right"]),
             [
                 Paragraph(total["predicted_display"], styles["cell_right"]),
                 Paragraph(f'{total["predicted_count"]} из {total["count"]}', styles["note"]),
             ],
-            "",
+            Paragraph(total["predicted_per_sqm_display"], styles["cell_muted_right"]),
             [
                 Paragraph(total["total_cost_display"], styles["cell_right_bold"]),
                 Paragraph(f'{total["total_cost_count"]} из {total["count"]}', styles["note"]),
             ],
-            "",
+            Paragraph(total["total_per_sqm_display"], styles["cell_muted_right"]),
             percent_cell(total),
         ])
 
@@ -1522,7 +1524,8 @@ def _investor_detail_pdf_block(row, styles, page_width):
     return story
 
 
-def build_investor_summary_pdf(table, detail_row=None) -> bytes:
+def build_investor_summary_pdf(table, detail_row=None, show_total=None,
+                               work_label=None, inflation_note=None) -> bytes:
     """«Сводка по удорожанию» — то же, что сейчас на экране, одним файлом.
 
     ``table`` — то, что вернул ``investor_summary.build_table``; вызывающий
@@ -1531,7 +1534,12 @@ def build_investor_summary_pdf(table, detail_row=None) -> bytes:
     ``table`` для объекта, выбранного в фильтре на экране, или ``None`` для
     «Всех объектов»: с ней таблица выше идёт без строки «Итого» (как и на
     экране под тем же фильтром) и следом идёт карточка деталей объекта.
+    ``show_total`` — нужна ли строка «Итого»; по умолчанию — когда нет
+    ``detail_row``. ``work_label`` — вид работ, если сводка по одному виду,
+    ``inflation_note`` — строка о поправке на инфляцию, если она включена.
     """
+    if show_total is None:
+        show_total = detail_row is None
     _ensure_fonts()
     styles = _styles()
     buffer = BytesIO()
@@ -1541,8 +1549,11 @@ def build_investor_summary_pdf(table, detail_row=None) -> bytes:
     )
     page_width = PAGE_SIZE[0] - doc.leftMargin - doc.rightMargin
 
+    title = "Сводка по удорожанию"
+    if work_label:
+        title += f": {work_label}"
     story = [
-        Paragraph("Сводка по удорожанию", styles["title"]),
+        Paragraph(_esc(title), styles["title"]),
         Paragraph(
             "По каждому объекту: смета, прочие прямые договора (работы помимо "
             "договора генподряда), подписанное и прогнозируемое удорожание из "
@@ -1550,10 +1561,23 @@ def build_investor_summary_pdf(table, detail_row=None) -> bytes:
             "считается от сметы вместе с прочими прямыми договорами.",
             styles["sub"],
         ),
-        _investor_summary_table_block(
-            table, styles, page_width, show_total=detail_row is None,
-        ),
     ]
+    if work_label:
+        story.append(Paragraph(
+            f"Только вид работ «{_esc(work_label)}»; ₽/м² — на всю площадь по СП объекта.",
+            styles["sub"],
+        ))
+    if inflation_note:
+        story.append(Paragraph(_esc(inflation_note), styles["sub"]))
+    story.append(_investor_summary_table_block(
+        table, styles, page_width, show_total=show_total,
+    ))
+    if show_total and table["total"].get("excluded"):
+        story.append(Paragraph(
+            "Не вошли в «Итого» (год подписания неизвестен, привести смету не к чему): "
+            + _esc(", ".join(table["total"]["excluded"])),
+            styles["sub"],
+        ))
     if detail_row is not None:
         story += _investor_detail_pdf_block(detail_row, styles, page_width)
     doc.build(story, onFirstPage=_draw_logo, onLaterPages=_draw_logo)

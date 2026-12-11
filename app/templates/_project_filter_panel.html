@@ -3,6 +3,9 @@
 {% if has_projects %}
 <form class="card filter-panel" id="filter-panel" method="get"
       action="{{ list_url }}" hidden>
+  {% for name, value in filter_keep | default([]) %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
   <div class="filter-groups">
     {% for group in filters.groups %}
     <fieldset class="filter-group">
@@ -20,7 +23,7 @@
   </div>
   <div class="filter-actions">
     <button type="submit" class="btn btn-primary">Применить</button>
-    <a class="btn btn-secondary" href="{{ list_url }}">Сбросить</a>
+    <a class="btn btn-secondary" href="{{ list_url }}{% if filter_keep_query %}?{{ filter_keep_query }}{% endif %}">Сбросить</a>
   </div>
 </form>
 {% endif %}
@@ -29,7 +32,7 @@
 <div class="card empty-state">
   <p class="empty-title">Под фильтр не подошёл ни один проект</p>
   <p class="empty-sub">Попробуйте убрать часть условий — или сбросьте фильтр целиком.</p>
-  <a class="btn btn-primary" href="{{ list_url }}">Сбросить фильтр</a>
+  <a class="btn btn-primary" href="{{ list_url }}{% if filter_keep_query %}?{{ filter_keep_query }}{% endif %}">Сбросить фильтр</a>
 </div>
 {% endif %}
 

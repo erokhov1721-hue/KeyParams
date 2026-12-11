@@ -805,3 +805,96 @@ def test_waterfall_starts_from_the_estimate_with_other_contracts_where_there_are
     ]
     assert facade["dgpAmount"] == 500.0
     assert roof["bases"] == [{"label": "Смета", "value": 100.0}]
+
+
+# --- Сравнение по одному виду работ -----------------------------------------
+
+
+def test_work_key_slices_every_column_to_that_kind_of_work():
+    table = investor_summary.build_table(
+        ["a"], {"a": "Объект А"},
+        estimate_totals_by_slug={"a": {"excavation": 100.0, "facade": 400.0}},
+        cost_increase_reports_by_slug={"a": _report(
+            [("Котлован", 100, 130), ("Фасад", 400, 500)],
+            {"excavation": 100.0, "facade": 400.0},
+        )},
+        predicted_increase_by_slug={"a": Decimal("70")},
+        predicted_increase_reports_by_slug={"a": _predicted_report([("Котлован", 20), ("Фасад", 50)])},
+        other_contracts_reports_by_slug={"a": _other_report([("Котлован", 10), ("Фасад", 5)])},
+        area_by_slug={"a": 10.0},
+        work_key="excavation",
+    )
+    row = table["rows"][0]
+    assert row["estimate"] == 100.0
+    assert row["other"] == 10.0
+    assert row["signed"] == 30.0
+    assert row["predicted"] == 20.0
+    assert row["total_cost"] == 160.0
+    assert row["total_per_sqm"] == 16.0
+    # 50 удорожания на базу 110 (смета вместе с прочими договорами).
+    assert round(row["estimate_vs_total"]["percent"], 1) == 45.5
+    assert row["increasing_sections"] == []
+
+
+def test_work_missing_from_the_files_is_zero_increase_and_a_dash_estimate():
+    table = investor_summary.build_table(
+        ["a"], {"a": "Объект А"},
+        estimate_totals_by_slug={"a": {"facade": 400.0}},
+        cost_increase_reports_by_slug={"a": _report([("Фасад", 400, 500)], {"facade": 400.0})},
+        predicted_increase_by_slug={"a": Decimal("50")},
+        predicted_increase_reports_by_slug={"a": _predicted_report([("Фасад", 50)])},
+        work_key="excavation",
+    )
+    row = table["rows"][0]
+    assert row["estimate"] is None
+    assert row["other"] is None
+    assert row["signed"] == 0.0
+    assert row["predicted"] == 0.0
+    assert row["total_cost"] is None
+
+
+def test_work_without_increase_files_is_a_dash_not_zero():
+    table = investor_summary.build_table(
+        ["a"], {"a": "Объект А"},
+        estimate_totals_by_slug={"a": {"excavation": 100.0}},
+        cost_increase_reports_by_slug={"a": None},
+        predicted_increase_by_slug={},
+        work_key="excavation",
+    )
+    row = table["rows"][0]
+    assert row["signed"] is None
+    assert row["predicted"] is None
+    assert row["total_cost"] == 100.0
+
+
+def test_total_row_gives_the_portfolio_average_per_sqm():
+    # 100 ₽ на 10 м² и 900 ₽ на 90 м²: в среднем 1000 / 100 = 10 ₽/м², а не
+    # среднее ставок (10 и 10 тут совпадают — берём разные).
+    table = investor_summary.build_table(
+        ["a", "b", "c"], {"a": "А", "b": "Б", "c": "В"},
+        estimate_totals_by_slug={"a": {"roof": 100.0}, "b": {"roof": 1800.0}, "c": {"roof": 50.0}},
+        cost_increase_reports_by_slug={"a": None, "b": None, "c": None},
+        predicted_increase_by_slug={},
+        area_by_slug={"a": 10.0, "b": 90.0, "c": None},
+    )
+    total = table["total"]
+    # (100 + 1800) / (10 + 90) = 19; объект без площади в среднее не идёт.
+    assert total["estimate_per_sqm_display"] == "19"
+    assert total["total_per_sqm_display"] == "19"
+    assert total["signed_per_sqm_display"] == "—"
+
+
+def test_objects_with_a_note_stay_in_the_table_but_out_of_the_total():
+    table = investor_summary.build_table(
+        ["a", "b"], {"a": "А", "b": "Б"},
+        estimate_totals_by_slug={"a": {"roof": 100.0}, "b": {"roof": 500.0}},
+        cost_increase_reports_by_slug={"a": None, "b": None},
+        predicted_increase_by_slug={},
+        notes_by_slug={"b": "без инфляции: год подписания неизвестен"},
+    )
+    rows = {row["slug"]: row for row in table["rows"]}
+    assert rows["b"]["note"] == "без инфляции: год подписания неизвестен"
+    assert rows["a"]["note"] is None
+    assert table["total"]["estimate_display"] == "100 ₽"
+    assert table["total"]["count"] == 1
+    assert table["total"]["excluded"] == ["Б"]

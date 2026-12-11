@@ -4511,9 +4511,62 @@ select option {
   min-height: 0;
 }
 
+/* Вторая строка той же карточки: «Вид работ» под «Объектом», справа —
+   галочка «смета в ценах текущего года» с процентом инфляции. */
+.inflation-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-100);
+}
+
+.inflation-toggle-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.inflation-toggle-rate {
+  width: 56px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-700);
+  color: var(--text-100);
+  font-size: 14px;
+  text-align: right;
+}
+
+.inflation-toggle-rate:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.investor-options-note {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-500);
+}
+
+.investor-options-note p {
+  margin: 0;
+}
+
+.sections-card > .investor-options-note {
+  padding: 0 var(--table-edge) 16px;
+}
+
 @media (max-width: 720px) {
   .object-picker-with-filter {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .inflation-toggle {
+    grid-column: 1 / -1;
   }
 
   .object-picker-with-filter .filter-bar {

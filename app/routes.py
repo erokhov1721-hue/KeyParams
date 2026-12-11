@@ -601,9 +601,16 @@ def compare_vs_average_pdf():
     )
 
 
-def _investor_summary_table(root, slugs):
+def _investor_summary_table(root, slugs, work_key=None, inflation=None):
     """Строки инвесторской сводки для ``slugs`` — общая для страницы и
-    PDF-выгрузки, чтобы цифры в них не могли разойтись."""
+    PDF-выгрузки, чтобы цифры в них не могли разойтись.
+
+    ``work_key`` — один вид работ вместо объекта целиком. ``inflation`` —
+    процент в год, на который смета приводится к ценам текущего года от
+    года подписания; ``None`` — цифры как есть. Только смета: удорожание
+    подписано позже, в ценах своего времени (см.
+    ``comparison.without_inflation``).
+    """
     passports = {slug: _safe_passport(root, slug) for slug in slugs}
     # Смета читается один раз на объект и переиспользуется для отчёта по
     # удорожанию (ему нужна та же цифра как база для сравнения) — иначе
@@ -612,20 +619,73 @@ def _investor_summary_table(root, slugs):
     # разбивка по разделам — в карточку деталей объекта.
     estimate_totals = {slug: _estimate_totals(root, slug) for slug in slugs}
     predicted_reports = _predicted_increase_reports(root, slugs)
+    # Удорожание меряется от сметы как она есть — до поправки на инфляцию.
+    increase_reports = {
+        slug: _cost_increase_report(root, slug, estimate_totals[slug]) for slug in slugs
+    }
+    notes = {}
+    if inflation is not None:
+        adjustments = comparison.Adjustments(inflation=inflation)
+        for slug in slugs:
+            factor, factor_notes = comparison.project_factor(
+                None, passports[slug].get("year_signed"), adjustments,
+            )
+            if factor_notes:
+                notes[slug] = "без инфляции: год подписания неизвестен"
+            elif estimate_totals[slug]:
+                multiplier = Decimal(str(factor))
+                estimate_totals[slug] = {
+                    key: Decimal(str(value)) * multiplier
+                    for key, value in estimate_totals[slug].items()
+                }
     return investor_summary.build_table(
         slugs,
         {slug: passports[slug].get("project_name") or slug for slug in slugs},
         estimate_totals,
-        {
-            slug: _cost_increase_report(root, slug, estimate_totals[slug])
-            for slug in slugs
-        },
+        increase_reports,
         _predicted_increase_totals(predicted_reports),
         predicted_reports,
         {slug: passports[slug].get("total_area_sqm") for slug in slugs},
         {slug: bool(passports[slug].get("completed")) for slug in slugs},
         {slug: _other_contracts_report(root, slug) for slug in slugs},
+        work_key=work_key,
+        notes_by_slug=notes,
     )
+
+
+def _investor_summary_options():
+    """Что выбрано над таблицей сводки: вид работ (``None`` — объект
+    целиком) и инфляция (``None`` — цены как есть), и те же значения парами
+    для адреса — чтобы фильтр, чипы и PDF их не теряли."""
+    work_key = request.args.get("work") or None
+    if work_key not in estimate_sections.CATEGORY_LABELS:
+        work_key = None
+    inflation = None
+    if request.args.get("inflation_on"):
+        inflation = comparison._percent_in_range(
+            request.args.get("inflation"), *comparison.INFLATION_RANGE,
+        )
+        if inflation is None:
+            inflation = comparison.DEFAULT_INFLATION
+    params = []
+    if work_key:
+        params.append(("work", work_key))
+    if inflation is not None:
+        params += [("inflation_on", "1"), ("inflation", comparison._percent_text(inflation))]
+    return {
+        "work_key": work_key,
+        "work_label": estimate_sections.CATEGORY_LABELS.get(work_key) if work_key else None,
+        "work_choices": [
+            (key, estimate_sections.CATEGORY_LABELS[key])
+            for key in estimate_sections.CATEGORY_KEYS
+        ],
+        "inflation": inflation,
+        "inflation_text": comparison._percent_text(
+            inflation if inflation is not None else comparison.DEFAULT_INFLATION
+        ),
+        "target_year": comparison.default_target_year(),
+        "params": params,
+    }
 
 
 def _history_check_adjustments():
@@ -758,16 +818,28 @@ def investor_summary_page():
     root = _projects_root()
     slugs = storage.list_project_slugs(root)
     filters = _investor_summary_filters(root, slugs)
-    table = _investor_summary_table(root, filters["slugs"])
+    options = _investor_summary_options()
+    table = _investor_summary_table(
+        root, filters["slugs"], options["work_key"], options["inflation"],
+    )
     return render_template(
         "investor_summary.html",
         table=table,
         has_projects=bool(slugs),
         filters=filters,
+        options=options,
+        inflation_note=_inflation_note(options),
         slugs=filters["slugs"],
         list_url=url_for("main.investor_summary_page"),
+        # Вид работ и инфляция переживают фильтр: панель несёт их скрытыми
+        # полями, чипы и «Сбросить» — в адресе.
+        filter_keep=options["params"],
+        filter_keep_query=urlencode(options["params"]),
+        filter_params=_filter_params(filters),
         # «Сохранить в PDF» несёт тот же фильтр, что сейчас на экране.
-        pdf_url=_with_filter_query(url_for("main.investor_summary_pdf"), filters),
+        pdf_url=_with_filter_query(
+            url_for("main.investor_summary_pdf"), filters, options["params"],
+        ),
     )
 
 
@@ -780,14 +852,30 @@ def _investor_summary_filters(root, slugs):
     return project_filter.build(passports, request.args)
 
 
-def _with_filter_query(url, filters):
-    """``url`` с выбранными значениями фильтра в адресе."""
-    params = [
+def _inflation_note(options):
+    """Строка о поправке на инфляцию для подзаголовка, или ``None``."""
+    if options["inflation"] is None:
+        return None
+    return (
+        f'Смета приведена к ценам {options["target_year"]} года: инфляция '
+        f'{options["inflation_text"]} % в год от года подписания. '
+        "Прочие договора и удорожание — как есть."
+    )
+
+
+def _filter_params(filters):
+    """Выбранные значения фильтра парами «имя — значение»."""
+    return [
         (group["key"], option["value"])
         for group in filters["groups"]
         for option in group["options"]
         if option["checked"]
     ]
+
+
+def _with_filter_query(url, filters, extra=()):
+    """``url`` с выбранными значениями фильтра (и ``extra``) в адресе."""
+    params = _filter_params(filters) + list(extra)
     return url + ("?" + urlencode(params) if params else "")
 
 
@@ -999,14 +1087,23 @@ def investor_summary_pdf():
         # объектов пока нет, а не отдаст пустой PDF.
         return redirect(url_for("main.investor_summary_page"))
     slugs = _investor_summary_filters(root, slugs)["slugs"]
+    options = _investor_summary_options()
+    work_key, inflation = options["work_key"], options["inflation"]
     selected_slug = request.args.get("slug")
+    show_total = True
     if selected_slug in slugs:
-        table = _investor_summary_table(root, [selected_slug])
-        detail_row = table["rows"][0]
+        table = _investor_summary_table(root, [selected_slug], work_key, inflation)
+        show_total = False
+        # По одному виду работ карточки деталей нет — как и на экране.
+        detail_row = table["rows"][0] if work_key is None else None
     else:
-        table = _investor_summary_table(root, slugs)
+        table = _investor_summary_table(root, slugs, work_key, inflation)
         detail_row = None
-    pdf_bytes = pdf_export.build_investor_summary_pdf(table, detail_row)
+    pdf_bytes = pdf_export.build_investor_summary_pdf(
+        table, detail_row, show_total=show_total,
+        work_label=options["work_label"],
+        inflation_note=_inflation_note(options),
+    )
     return Response(
         pdf_bytes,
         mimetype="application/pdf",

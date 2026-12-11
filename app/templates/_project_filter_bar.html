@@ -1,4 +1,8 @@
 {# Кнопка «Фильтры», чипы применённого и «Сбросить всё». См. _project_filters.html. #}
+{# filter_keep_query — что ещё держит адрес страницы помимо фильтра (вид
+   работ и инфляция у «Сводки по удорожанию»): чипы и «Сбросить всё» его не
+   теряют. На остальных страницах его нет. #}
+{% set keep_qs = filter_keep_query | default('') %}
 {% if has_projects %}
 <div class="filter-bar">
   <button type="button" class="filter-toggle" id="filter-toggle"
@@ -12,7 +16,7 @@
 
   <div class="filter-chips">
     {% for chip in filters.chips %}
-    <a class="filter-chip" href="{{ list_url }}{% if chip.query %}?{{ chip.query }}{% endif %}"
+    <a class="filter-chip" href="{{ list_url }}{% if chip.query or keep_qs %}?{{ chip.query }}{% if chip.query and keep_qs %}&amp;{% endif %}{{ keep_qs }}{% endif %}"
        title="Убрать фильтр «{{ chip.group_label }}: {{ chip.label }}»">
       <span>{{ chip.label }}</span>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -23,7 +27,7 @@
   </div>
 
   {% if filters.any %}
-  <a class="filter-reset" href="{{ list_url }}">Сбросить всё</a>
+  <a class="filter-reset" href="{{ list_url }}{% if keep_qs %}?{{ keep_qs }}{% endif %}">Сбросить всё</a>
   {% endif %}
 </div>
 {% endif %}

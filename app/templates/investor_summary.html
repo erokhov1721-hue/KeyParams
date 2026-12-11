@@ -59,7 +59,44 @@
       {% endfor %}
     </select>
     {% include "_project_filter_bar.html" %}
+    {# Вид работ и инфляция считаются на сервере — «Итого» и средняя за м²
+       должны пересчитаться, — поэтому они в форме, которая перезагружает
+       страницу, и несут с собой выбранный фильтр. Поля стоят в сетке
+       карточки и привязаны к форме атрибутом form. #}
+    <label class="object-picker-label" for="investor-summary-work">Вид работ</label>
+    <select id="investor-summary-work" class="object-picker-select" name="work"
+            form="investor-summary-options" data-autosubmit>
+      <option value="">Весь объект</option>
+      {% for key, label in options.work_choices %}
+      <option value="{{ key }}" {{ 'selected' if key == options.work_key }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <div class="inflation-toggle">
+      <label class="inflation-toggle-check">
+        <input type="checkbox" name="inflation_on" value="1" form="investor-summary-options"
+               data-autosubmit {{ 'checked' if options.inflation is not none }}>
+        <span>Смета в ценах {{ options.target_year }} года, инфляция</span>
+      </label>
+      <input type="text" class="inflation-toggle-rate" name="inflation" inputmode="decimal"
+             value="{{ options.inflation_text }}" form="investor-summary-options"
+             aria-label="Инфляция, % в год" data-autosubmit>
+      <span>% в год</span>
+    </div>
   </div>
+  <form id="investor-summary-options" method="get" action="{{ list_url }}" hidden>
+    {% for name, value in filter_params %}
+    <input type="hidden" name="{{ name }}" value="{{ value }}">
+    {% endfor %}
+  </form>
+  {% if options.work_key or inflation_note %}
+  <div class="investor-options-note">
+    {% if options.work_key %}
+    <p>Только вид работ «{{ options.work_label }}»: смета, прочие договора и
+      удорожание по нему одному; ₽/м² — на всю площадь по СП объекта.</p>
+    {% endif %}
+    {% if inflation_note %}<p>{{ inflation_note }}</p>{% endif %}
+  </div>
+  {% endif %}
 </div>
 
 {% include "_project_filter_panel.html" %}
@@ -139,6 +176,9 @@
                 {% if row.completed %}
                 <span class="badge badge-success" title="Проект завершён">Завершён</span>
                 {% endif %}
+                {% if row.note %}
+                <span class="badge badge-warning" title="{{ row.note }}; в «Итого» не вошёл">Без инфляции</span>
+                {% endif %}
               </div>
               <span class="label-area sections-number{{ ' is-empty' if not row.area }}">{{ row.area_display }}</span>
             </div>
@@ -205,27 +245,37 @@
             <span class="sections-number">{{ table.total.estimate_display }}</span>
             <span class="avg-count-note">{{ table.total.estimate_count }} из {{ table.total.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total.estimate_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total.other_display }}</span>
             <span class="avg-count-note">{{ table.total.other_count }} из {{ table.total.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total.other_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total.signed_display }}</span>
             <span class="avg-count-note">{{ table.total.signed_count }} из {{ table.total.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total.signed_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total.predicted_display }}</span>
             <span class="avg-count-note">{{ table.total.predicted_count }} из {{ table.total.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total.predicted_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total.total_cost_display }}</span>
             <span class="avg-count-note">{{ table.total.total_cost_count }} из {{ table.total.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total.total_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total.estimate_vs_total.percent_display if table.total.estimate_vs_total else '—' }}</span>
           </td>
@@ -244,27 +294,37 @@
             <span class="sections-number">{{ table.total_completed.estimate_display }}</span>
             <span class="avg-count-note">{{ table.total_completed.estimate_count }} из {{ table.total_completed.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total_completed.estimate_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total_completed.other_display }}</span>
             <span class="avg-count-note">{{ table.total_completed.other_count }} из {{ table.total_completed.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total_completed.other_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total_completed.signed_display }}</span>
             <span class="avg-count-note">{{ table.total_completed.signed_count }} из {{ table.total_completed.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total_completed.signed_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total_completed.predicted_display }}</span>
             <span class="avg-count-note">{{ table.total_completed.predicted_count }} из {{ table.total_completed.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total_completed.predicted_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total_completed.total_cost_display }}</span>
             <span class="avg-count-note">{{ table.total_completed.total_cost_count }} из {{ table.total_completed.count }}</span>
           </td>
-          <td class="sections-value"></td>
+          <td class="sections-value col-per-sqm" title="Средняя: сумма по объектам с площадью на сумму их площадей">
+            <span class="sections-number">{{ table.total_completed.total_per_sqm_display }}</span>
+          </td>
           <td class="sections-value">
             <span class="sections-number">{{ table.total_completed.estimate_vs_total.percent_display if table.total_completed.estimate_vs_total else '—' }}</span>
           </td>
@@ -272,8 +332,15 @@
       </tfoot>
     </table>
   </div>
+  {% if table.total.excluded %}
+  <p class="investor-options-note" data-total-note>Не вошли в «Итого»: год подписания неизвестен,
+    смету не к чему привести — {{ table.total.excluded | join(', ') | upper }}.</p>
+  {% endif %}
 </div>
 
+{# По одному виду работ карточки «смета и удорожание» объекта нет: вся
+   история этого вида работ — уже сама строка таблицы. #}
+{% if not options.work_key %}
 {% for row in table.rows %}
 <div class="card investor-detail" data-slug="{{ row.slug }}" hidden>
   <div class="sections-head">
@@ -398,8 +465,13 @@
   {% endif %}
 </div>
 {% endfor %}
+{% endif %}
 
 <script>
+  document.querySelectorAll('[data-autosubmit]').forEach(function (field) {
+    field.addEventListener('change', function () { field.form.submit(); });
+  });
+
   document.querySelectorAll('.sections-table').forEach(function (table) {
     var buttons = table.querySelectorAll('.sections-sort');
     if (!buttons.length || !table.tBodies.length) return;

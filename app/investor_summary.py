@@ -318,26 +318,73 @@ def _waterfall_groups(sections, area):
     ]
 
 
+def _sum_of_key(rows, key, field):
+    """Сумма поля ``field`` по строкам отчёта с видом работ ``key``, или
+    ``None``, если такого вида работ в отчёте нет."""
+    values = [getattr(row, field) for row in rows if row.key == key]
+    values = [value for value in values if value is not None]
+    return float(sum(values)) if values else None
+
+
+def _work_figures(work_key, estimate_totals, report, predicted_report, other_report):
+    """Смета, прочие прямые договора, подписанное и прогнозируемое
+    удорожание объекта по одному виду работ — те же четыре цифры, что у
+    объекта целиком, только срезанные по ``work_key``.
+
+    Те же правила, что и у разделов в карточке объекта
+    (``_increasing_sections``): файл удорожания есть, а этого вида работ в
+    нём нет — удорожание по нему ноль, а не «неизвестно»; файла нет — прочерк.
+    Сметы по этому виду работ нет — прочерк: без базы нет и итоговой
+    стоимости (см. ``_total_cost``), как и у объекта без сметы.
+    """
+    estimate = None
+    if estimate_totals and work_key in estimate_totals:
+        estimate = float(estimate_totals[work_key])
+    other = _sum_of_key(other_report.rows, work_key, "amount") if other_report else None
+    signed = None
+    if report is not None and report.from_estimate:
+        signed = _sum_of_key(report.rows, work_key, "delta") or 0.0
+    predicted = None
+    if predicted_report is not None:
+        predicted = _sum_of_key(predicted_report.rows, work_key, "amount") or 0.0
+    return estimate, other, signed, predicted
+
+
 def _row(slug, label, estimate_totals, report, predicted, predicted_report, area, completed=False,
-         other_report=None):
-    estimate = _estimate_total(estimate_totals)
-    other = _other_contracts(other_report)
+         other_report=None, work_key=None, note=None):
+    if work_key is None:
+        estimate = _estimate_total(estimate_totals)
+        other = _other_contracts(other_report)
+        signed = _signed_overrun(report)
+        # Прогноз приходит ``Decimal`` из отчёта по прогнозируемому
+        # удорожанию — тот же перевод, что и у сметы и у подписанного
+        # удорожания выше.
+        predicted = float(predicted) if predicted is not None else None
+    else:
+        estimate, other, signed, predicted = _work_figures(
+            work_key, estimate_totals, report, predicted_report, other_report,
+        )
     base = _base(estimate, other)
-    signed = _signed_overrun(report)
-    # Прогноз приходит ``Decimal`` из отчёта по прогнозируемому удорожанию —
-    # тот же перевод, что и у сметы и у подписанного удорожания выше.
-    predicted = float(predicted) if predicted is not None else None
     total_cost = _total_cost(estimate, signed, predicted, other)
     estimate_per_sqm = _per_sqm(estimate, area)
     other_per_sqm = _per_sqm(other, area)
     predicted_per_sqm = _per_sqm(predicted, area)
     signed_per_sqm = _per_sqm(signed, area)
     total_per_sqm = _per_sqm(total_cost, area)
-    sections = _increasing_sections(report, predicted_report, estimate_totals, area, other_report)
+    # По одному виду работ карточка «Разделы сметы, которые дорожают» не
+    # строится: вся история этого вида работ — уже сама строка таблицы.
+    sections = [] if work_key is not None else _increasing_sections(
+        report, predicted_report, estimate_totals, area, other_report,
+    )
     return {
         "slug": slug,
         "label": label,
         "completed": completed,
+        # Почему цифры объекта не приведены, как у остальных (нет года
+        # подписания при включённой инфляции), или ``None``. Такой объект в
+        # «Итого» не идёт: неприведённая цифра среди приведённых читалась бы
+        # как приведённая.
+        "note": note,
         # Площадь объекта как есть — переключатель единиц «на м²» на
         # графике разделов делит на неё сам, тем же способом, что и
         # ``_per_sqm`` здесь, вместо того чтобы заново разбирать уже
@@ -376,7 +423,22 @@ def _row(slug, label, estimate_totals, report, predicted, predicted_report, area
     }
 
 
+def _average_per_sqm(rows, key):
+    """Средняя цена за м² по колонке — портфельная, как и на странице
+    «Сравнить со средним»: сумма денег объектов, у которых есть и цифра, и
+    площадь, делённая на сумму их площадей. Не среднее из ставок объектов:
+    маленький дорогой объект не должен весить столько же, сколько крупный.
+    """
+    pairs = [(row[key], row["area"]) for row in rows if row[key] is not None and row["area"]]
+    area = sum(area for _value, area in pairs)
+    return sum(value for value, _area in pairs) / area if area else None
+
+
 def _total_row(rows):
+    # Объекты, чьи цифры не удалось привести, как остальные, в «Итого» не
+    # идут вовсе — и называются под таблицей.
+    excluded = [row["label"] for row in rows if row.get("note")]
+    rows = [row for row in rows if not row.get("note")]
     # Площадь, у которой нет числа или стоит ноль, в сумму не идёт и в
     # счётчике «N из всего» не засчитывается — как и пустая смета.
     areas = [row["area"] for row in rows if row["area"]]
@@ -387,9 +449,17 @@ def _total_row(rows):
     predicted_total, predicted_count = _sum_known(rows, "predicted")
     signed_total, signed_count = _sum_known(rows, "signed")
     total_cost_total, total_cost_count = _sum_known(rows, "total_cost")
+    averages = {
+        f"{key}_per_sqm_display": _money_per_sqm(_average_per_sqm(rows, key))
+        for key in ("estimate", "other", "signed", "predicted")
+    }
+    averages["total_per_sqm_display"] = _money_per_sqm(_average_per_sqm(rows, "total_cost"))
     return {
         "label": TOTAL_LABEL,
         "count": len(rows),
+        "excluded": excluded,
+        # Средняя за м² по каждой колонке — см. ``_average_per_sqm``.
+        **averages,
         "area_display": _area(area_total),
         "area_count": area_count,
         "estimate_display": _money(estimate_total),
@@ -414,7 +484,8 @@ def _total_row(rows):
 def build_table(slugs, project_names, estimate_totals_by_slug,
                  cost_increase_reports_by_slug, predicted_increase_by_slug,
                  predicted_increase_reports_by_slug=None, area_by_slug=None,
-                 completed_by_slug=None, other_contracts_reports_by_slug=None):
+                 completed_by_slug=None, other_contracts_reports_by_slug=None,
+                 work_key=None, notes_by_slug=None):
     """Строки инвесторской сводки, отсортированные по названию объекта, и
     итоговая строка под ними.
 
@@ -431,7 +502,14 @@ def build_table(slugs, project_names, estimate_totals_by_slug,
     ``other_contracts_reports_by_slug`` — ``{slug: predicted_increase.Report
     | None}``: прочие прямые договора объекта по видам работ, отчёт той же
     формы, что и у прогнозируемого удорожания.
+
+    ``work_key`` — вид работ (ключ из ``estimate_sections.CATEGORY_KEYS``):
+    с ним каждая цифра строки — только по этому виду работ, ₽/м² — на всю
+    площадь объекта. ``None`` — объект целиком. ``notes_by_slug`` —
+    ``{slug: почему цифры объекта не приведены}``: такие объекты в «Итого»
+    не идут.
     """
+    notes_by_slug = notes_by_slug or {}
     predicted_increase_reports_by_slug = predicted_increase_reports_by_slug or {}
     area_by_slug = area_by_slug or {}
     completed_by_slug = completed_by_slug or {}
@@ -444,6 +522,7 @@ def build_table(slugs, project_names, estimate_totals_by_slug,
             predicted_increase_reports_by_slug.get(slug), area_by_slug.get(slug),
             completed_by_slug.get(slug, False),
             other_contracts_reports_by_slug.get(slug),
+            work_key, notes_by_slug.get(slug),
         )
         for slug in slugs
     ]
