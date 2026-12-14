@@ -133,22 +133,11 @@
       </colgroup>
       <thead>
         <tr>
-          <th class="sections-label-col" rowspan="2">Вид работ</th>
+          <th class="sections-label-col"></th>
           <th colspan="3" class="group-th group-smeta">{{ o.name }}</th>
           <th colspan="3" class="group-th group-other pair-split">{{ b.name }}</th>
           <th colspan="3" class="group-th group-total pair-split">Разница, ₽/м²</th>
-          <th rowspan="2" class="pair-analysis-explain-th pair-split">Пояснение</th>
-        </tr>
-        <tr>
-          <th class="subgroup-th group-smeta">₽/м²</th>
-          <th class="subgroup-th group-smeta">Объём на м²</th>
-          <th class="subgroup-th group-smeta">Цена за ед.</th>
-          <th class="subgroup-th group-other pair-split">₽/м²</th>
-          <th class="subgroup-th group-other">Объём на м²</th>
-          <th class="subgroup-th group-other">Цена за ед.</th>
-          <th class="subgroup-th group-total pair-split">Всего</th>
-          <th class="subgroup-th group-total">Проект</th>
-          <th class="subgroup-th group-total">Цена</th>
+          <th class="pair-analysis-explain-th pair-split">Пояснение</th>
         </tr>
       </thead>
       {# Табло — строками той же таблицы, чтобы значения объекта стояли ровно
@@ -168,6 +157,23 @@
           <td class="pair-split"></td>
         </tr>
         {% endfor %}
+      </tbody>
+      {# «Вид работ» и подписи столбцов — над самими работами, а не над
+         данными объекта: к табло выше они не относятся. #}
+      <tbody class="pair-analysis-works-head">
+        <tr>
+          <th class="sections-label-col">Вид работ</th>
+          <th class="subgroup-th group-smeta">₽/м²</th>
+          <th class="subgroup-th group-smeta">Объём на м²</th>
+          <th class="subgroup-th group-smeta">Цена за ед.</th>
+          <th class="subgroup-th group-other pair-split">₽/м²</th>
+          <th class="subgroup-th group-other">Объём на м²</th>
+          <th class="subgroup-th group-other">Цена за ед.</th>
+          <th class="subgroup-th group-total pair-split">Всего</th>
+          <th class="subgroup-th group-total">Проект</th>
+          <th class="subgroup-th group-total">Цена</th>
+          <th class="pair-analysis-explain-sub pair-split"></th>
+        </tr>
       </tbody>
       <tbody>
         {% for row in result.rows %}
