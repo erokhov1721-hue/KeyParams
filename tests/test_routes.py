@@ -5627,7 +5627,7 @@ def test_pair_analysis_inflation_target_year_is_read(tmp_path):
         f"/compare/pair?set=1&obj={a}&base={b}&inflation_on=1&inflation=8&to_year=2030"
     ).get_data(as_text=True)
 
-    assert 'name="to_year" inputmode="numeric" value="2030"' in body
+    assert 'name="to_year" form="pair-picker" inputmode="numeric" value="2030"' in body
 
 
 def test_pair_analysis_by_one_kind_of_work(tmp_path):
@@ -5651,7 +5651,7 @@ def test_pair_analysis_by_several_kinds_of_work(tmp_path):
     a, b = _pair_objects(tmp_path)
 
     body = client.get(f"/compare/pair?obj={a}&base={b}&work=roof&work=bogus").get_data(as_text=True)
-    picker = body[body.index('id="pair-obj"'):body.index('pair-analysis-table')]
+    picker = body[body.index('id="pair-picker"'):body.index('pair-analysis-card')]
     both = client.get(f"/compare/pair?obj={a}&base={b}&work=roof&work=facade").get_data(as_text=True)
     pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}&work=roof&work=facade")
 

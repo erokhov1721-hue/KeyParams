@@ -702,6 +702,17 @@ def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
     }
 
 
+def _pair_board_side(passport):
+    """Площадь, генподрядчик, год и класс объекта — для табло над таблицей."""
+    area = passport.get("total_area_sqm")
+    return {
+        "area_display": passport_module.format_number(round(area)) if area else "—",
+        "contractor": passport.get("general_contractor") or "—",
+        "year": passport.get("year_signed") or "—",
+        "building_class": passport.get("building_class") or "—",
+    }
+
+
 def _pair_analysis_result():
     """``(выбор на странице, результат или None)`` — общее для страницы и
     обеих выгрузок, чтобы цифры в них не расходились."""
@@ -743,6 +754,8 @@ def _pair_analysis_result():
         "names": names,
         "obj": obj,
         "base": base,
+        # Данные объектов над таблицей — и до того, как выбраны оба.
+        "board": [_pair_board_side(passports[slug]) if slug else None for slug in (obj, base)],
         "adjustments": adjustments,
         "use_increase": use_increase,
         "has_projects": bool(slugs),

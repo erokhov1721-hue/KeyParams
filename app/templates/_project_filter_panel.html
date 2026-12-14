@@ -37,7 +37,9 @@
 {% endif %}
 
 <script>
-  (function () {
+  // После загрузки всей страницы: кнопка «Фильтры» может стоять и ниже
+  // панели (на «Сравнении двух объектов» — в таблице).
+  document.addEventListener('DOMContentLoaded', function () {
     var toggle = document.getElementById('filter-toggle');
     var panel = document.getElementById('filter-panel');
     if (!toggle || !panel) return;
@@ -59,5 +61,5 @@
         toggle.focus();
       }
     });
-  })();
+  });
 </script>

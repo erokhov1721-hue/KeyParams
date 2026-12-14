@@ -28,99 +28,57 @@
 </div>
 {% else %}
 
-<form class="card object-picker-card" method="get" action="{{ url_for('main.pair_analysis_page') }}">
+{# Форма выбора без видимых полей: её списки, переключатели и кнопки стоят
+   прямо в таблице ниже и привязаны к ней атрибутом form. Здесь — только то,
+   что должно ехать с ней молча: фильтр и выбранные виды работ. #}
+<form id="pair-picker" method="get" action="{{ url_for('main.pair_analysis_page') }}">
   <input type="hidden" name="set" value="1">
-  {# Выбранный фильтр едет с формой, иначе смена объекта его сбрасывала бы. #}
   {% for name, value in filter_params %}
   <input type="hidden" name="{{ name }}" value="{{ value }}">
   {% endfor %}
-  <div class="pair-analysis-filter-row">
-    {% include "_project_filter_bar.html" %}
-  </div>
-  <div class="object-picker pair-analysis-picker">
-    <label class="object-picker-label" for="pair-obj">Объект</label>
-    <select id="pair-obj" name="obj" class="object-picker-select" onchange="this.form.submit()">
-      <option value="">Выберите объект…</option>
-      {% for slug in slugs %}
-      <option value="{{ slug }}" {{ 'selected' if slug == obj }}>{{ names[slug] }}</option>
-      {% endfor %}
-    </select>
-    <button type="button" class="btn btn-secondary pair-swap" id="pair-swap"
-            title="Поменять местами объект и базу">⇅</button>
-    <label class="object-picker-label" for="pair-base">С чем сравниваем</label>
-    <select id="pair-base" name="base" class="object-picker-select" onchange="this.form.submit()">
-      <option value="">Выберите объект…</option>
-      {% for slug in slugs %}
-      <option value="{{ slug }}" {{ 'selected' if slug == base }}>{{ names[slug] }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  {# Выбранные виды работ (значок фильтра у «Вид работ» в таблице) едут с
-     формой, иначе смена объекта их сбрасывала бы. #}
   {% for key in work_keys %}
   <input type="hidden" name="work" value="{{ key }}">
   {% endfor %}
-
-  <div class="adjust-form pair-adjust">
-    <div class="adjust-radio-group">
-      <span class="adjust-radio-group-label">НДС</span>
-      <label class="adjust-radio">
-        <input type="radio" name="vat_mode" value="own" {{ 'checked' if adjustments.vat_mode == 'own' }}>
-        <span class="adjust-radio-label">своя ставка</span>
-      </label>
-      <label class="adjust-radio">
-        <input type="radio" name="vat_mode" value="net" {{ 'checked' if adjustments.vat_mode == 'net' }}>
-        <span class="adjust-radio-label">без НДС</span>
-      </label>
-      <label class="adjust-radio">
-        <input type="radio" name="vat_mode" value="custom" {{ 'checked' if adjustments.vat_mode == 'custom' }}>
-        <span class="adjust-radio-label">единая ставка</span>
-        <input class="adjust-input" type="text" name="vat" inputmode="decimal" value="{{ adjustments.vat_display }}">
-        <span class="adjust-unit">%</span>
-      </label>
-    </div>
-    <label class="adjust-toggle">
-      <input type="checkbox" name="inflation_on" value="1" {{ 'checked' if adjustments.inflation is not none }}>
-      <span>Смета с инфляцией</span>
-      <input class="adjust-input" type="text" name="inflation" inputmode="decimal" value="{{ adjustments.inflation_display }}">
-      <span class="adjust-unit">% в год к</span>
-      <input class="adjust-input adjust-year" type="text" name="to_year" inputmode="numeric" value="{{ adjustments.target_year }}">
-    </label>
-    <label class="adjust-toggle">
-      <input type="checkbox" name="increase_on" value="1" {{ 'checked' if use_increase }}>
-      <span>С удорожанием (подписанным и прогнозируемым)</span>
-    </label>
-    <button type="submit" class="btn btn-secondary">Применить</button>
-  </div>
 </form>
 
-{% include "_project_filter_panel.html" %}
-
-{% if not result %}
-<div class="card empty-state">
-  {% if obj and base and obj == base %}
-  <p class="empty-title">Выбран один и тот же объект</p>
-  <p class="empty-sub">Выберите для сравнения другой объект.</p>
-  {% elif slugs %}
-  <p class="empty-title">Выберите два объекта</p>
-  <p class="empty-sub">Объект — тот, чью цену объясняем; «с чем сравниваем» — база.
-    {% if filters.any %}В списках — только объекты, подходящие под фильтр.{% endif %}</p>
-  {% endif %}
-</div>
-{% else %}
-{% set o = result.object %}
-{% set b = result.base %}
-
-<div class="card sections-card">
+<div class="card sections-card pair-analysis-card">
   <div class="sections-head">
-    <h2 class="chart-title">«{{ o.name }}» против «{{ b.name }}»</h2>
+    <div class="pair-head-row">
+      <h2 class="chart-title">
+        {% if result %}«{{ result.object.name }}» против «{{ result.base.name }}»{% else %}Выберите два объекта{% endif %}
+      </h2>
+      {% if filters.any %}
+      {% set keep_qs = filter_keep_query | default('') %}
+      <div class="filter-chips pair-head-chips">
+        {% for chip in filters.chips %}
+        <a class="filter-chip" href="{{ list_url }}{% if chip.query or keep_qs %}?{{ chip.query }}{% if chip.query and keep_qs %}&amp;{% endif %}{{ keep_qs }}{% endif %}"
+           title="Убрать фильтр «{{ chip.group_label }}: {{ chip.label }}»">
+          <span>{{ chip.label }}</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </a>
+        {% endfor %}
+        <a class="filter-reset" href="{{ list_url }}{% if keep_qs %}?{{ keep_qs }}{% endif %}">Сбросить всё</a>
+      </div>
+      {% endif %}
+    </div>
+    {% if result %}
     <p class="pair-analysis-summary">{{ result.summary }}</p>
-    {% for side in (o, b) %}
+    {% for side in (result.object, result.base) %}
     {% if side.notes %}
     <p class="sections-sub">«{{ side.name }}»: {{ side.notes | join('; ') }}.</p>
     {% endif %}
     {% endfor %}
+    {% elif obj and base and obj == base %}
+    <p class="pair-analysis-summary">Выбран один и тот же объект — выберите для сравнения другой.</p>
+    {% elif slugs %}
+    <p class="pair-analysis-summary">Объект — тот, чью цену объясняем; «с чем сравниваем» — база.
+      {% if filters.any %}В списках — только объекты, подходящие под фильтр.{% endif %}</p>
+    {% endif %}
   </div>
+
+  {% include "_project_filter_panel.html" %}
 
   <div class="sections-table-wrap">
     <table class="sections-table investor-summary-table pair-analysis-table">
@@ -129,35 +87,88 @@
         {% for _ in range(9) %}<col class="col-w-num">{% endfor %}
         <col class="col-w-explain">
       </colgroup>
-      <thead>
-        <tr>
-          {# Табло — без заливки, как в PDF: цветные названия — у шапки работ
-             ниже. Столбцы разницы и пояснения в табло пустые и без рамок. #}
-          <th class="sections-label-col"></th>
-          <th colspan="3" class="pair-board-name">{{ o.name }}</th>
-          <th colspan="3" class="pair-board-name pair-split">{{ b.name }}</th>
-          <th colspan="3" class="pair-board-blank pair-board-edge"></th>
-          <th class="pair-board-blank"></th>
-        </tr>
-      </thead>
       {# Табло — строками той же таблицы, чтобы значения объекта стояли ровно
-         под его названием в шапке, на тех же трёх столбцах. #}
+         под его списком выбора, на тех же трёх столбцах. Справа от табло —
+         «поменять местами» и поправки (НДС, инфляция, удорожание). #}
       <tbody class="pair-analysis-board-body">
-        {% for label, left, right in (
-          ('Площадь по СП, м²', result.object_area_display, result.base_area_display),
-          ('Генподрядчик', o.contractor or '—', b.contractor or '—'),
-          ('Год подписания', o.year or '—', b.year or '—'),
-          ('Класс', o.building_class or '—', b.building_class or '—'),
+        <tr class="pair-board-pick">
+          <td class="sections-label-col pair-board-filter">
+            <button type="button" class="filter-toggle" id="filter-toggle"
+                    aria-expanded="false" aria-controls="filter-panel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z"/>
+              </svg>
+              <span>Фильтры</span>
+              {% if filters.active_count %}<span class="filter-count">{{ filters.active_count }}</span>{% endif %}
+            </button>
+          </td>
+          {% for field, label, chosen in (('obj', 'Объект', obj), ('base', 'С чем сравниваем', base)) %}
+          <td colspan="3" class="pair-board-name{{ ' pair-split' if loop.index0 == 1 }}">
+            <label class="pair-board-pick-label" for="pair-{{ field }}">{{ label }}</label>
+            <select id="pair-{{ field }}" name="{{ field }}" form="pair-picker"
+                    class="object-picker-select pair-board-select" onchange="this.form.submit()">
+              <option value="">Выберите объект…</option>
+              {% for slug in slugs %}
+              <option value="{{ slug }}" {{ 'selected' if slug == chosen }}>{{ names[slug] }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          {% endfor %}
+          <td colspan="4" rowspan="5" class="pair-board-side pair-board-edge">
+            <div class="pair-board-side-inner">
+              <button type="button" class="btn btn-secondary pair-swap" id="pair-swap" form="pair-picker"
+                      title="Поменять местами объект и базу">⇄</button>
+              <div class="adjust-form pair-adjust">
+                <div class="adjust-radio-group">
+                  <span class="adjust-radio-group-label">НДС</span>
+                  <label class="adjust-radio">
+                    <input type="radio" name="vat_mode" value="own" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'own' }}>
+                    <span class="adjust-radio-label">своя ставка</span>
+                  </label>
+                  <label class="adjust-radio">
+                    <input type="radio" name="vat_mode" value="net" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'net' }}>
+                    <span class="adjust-radio-label">без НДС</span>
+                  </label>
+                  <label class="adjust-radio">
+                    <input type="radio" name="vat_mode" value="custom" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'custom' }}>
+                    <span class="adjust-radio-label">единая ставка</span>
+                    <input class="adjust-input" type="text" name="vat" form="pair-picker" inputmode="decimal" value="{{ adjustments.vat_display }}">
+                    <span class="adjust-unit">%</span>
+                  </label>
+                </div>
+                <label class="adjust-toggle">
+                  <input type="checkbox" name="inflation_on" value="1" form="pair-picker" {{ 'checked' if adjustments.inflation is not none }}>
+                  <span>Смета с инфляцией</span>
+                  <input class="adjust-input" type="text" name="inflation" form="pair-picker" inputmode="decimal" value="{{ adjustments.inflation_display }}">
+                  <span class="adjust-unit">% в год к</span>
+                  <input class="adjust-input adjust-year" type="text" name="to_year" form="pair-picker" inputmode="numeric" value="{{ adjustments.target_year }}">
+                </label>
+                <label class="adjust-toggle">
+                  <input type="checkbox" name="increase_on" value="1" form="pair-picker" {{ 'checked' if use_increase }}>
+                  <span>С удорожанием (подписанным и прогнозируемым)</span>
+                </label>
+                <button type="submit" class="btn btn-secondary" form="pair-picker">Применить</button>
+              </div>
+            </div>
+          </td>
+        </tr>
+        {% set left, right = board %}
+        {% for label, key in (
+          ('Площадь по СП, м²', 'area_display'),
+          ('Генподрядчик', 'contractor'),
+          ('Год подписания', 'year'),
+          ('Класс', 'building_class'),
         ) %}
         <tr>
           <td class="sections-label-col"><span class="sections-label">{{ label }}</span></td>
-          <td colspan="3" class="pair-analysis-board-value">{{ left }}</td>
-          <td colspan="3" class="pair-analysis-board-value pair-split">{{ right }}</td>
-          <td colspan="3" class="pair-board-blank pair-board-edge"></td>
-          <td class="pair-board-blank"></td>
+          <td colspan="3" class="pair-analysis-board-value">{{ left[key] if left else '—' }}</td>
+          <td colspan="3" class="pair-analysis-board-value pair-split">{{ right[key] if right else '—' }}</td>
         </tr>
         {% endfor %}
       </tbody>
+      {% if result %}
+      {% set o = result.object %}
+      {% set b = result.base %}
       {# «Вид работ» и подписи столбцов — над самими работами, а не над
          данными объекта: к табло выше они не относятся. #}
       <tbody class="pair-analysis-works-head">
@@ -247,8 +258,10 @@
         </tr>
         {% endfor %}
       </tfoot>
+      {% endif %}
     </table>
   </div>
+  {% if result %}
   {# Список видов работ — вне таблицы, чтобы её край и прилипающий первый
      столбец его не обрезали; открывается под значком у «Вид работ». #}
     <form class="pair-work-filter" id="pair-work-filter" method="get"
@@ -276,8 +289,8 @@
     объёма при цене базы, «Цена» — от другой цены за единицу при объёме
     объекта. Бетон — стоимость «Монолит + МК» на м³ бетона.
   </p>
+  {% endif %}
 </div>
-{% endif %}
 
 <script>
   (function () {

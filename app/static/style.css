@@ -5160,3 +5160,69 @@ tbody .label-area.is-empty {
   white-space: normal;
   pointer-events: none;
 }
+
+/* «Сравнение двух объектов»: выбор объектов, фильтр и поправки — прямо в
+   таблице. Заголовок с чипами фильтра справа. */
+.pair-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.pair-head-row .chart-title {
+  margin: 0;
+}
+
+.pair-head-chips {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.pair-analysis-card .filter-panel {
+  margin: 0 var(--table-edge) 16px;
+}
+
+.pair-analysis-table td.pair-board-filter {
+  vertical-align: bottom;
+}
+
+.pair-analysis-table td.pair-board-name {
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.pair-board-pick-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-500);
+}
+
+.pair-board-select {
+  width: 100%;
+}
+
+.pair-analysis-table td.pair-board-side {
+  vertical-align: middle;
+  text-align: left;
+  background: transparent;
+}
+
+.pair-board-side-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pair-board-side-inner .pair-swap {
+  flex: none;
+  padding: 6px 12px;
+  font-size: 18px;
+}
+
+.pair-board-side-inner .pair-adjust {
+  flex: 1;
+  margin: 0;
+}
