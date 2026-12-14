@@ -4976,3 +4976,53 @@ tbody .label-area.is-empty {
 .pair-analysis-picker #pair-work {
   grid-column: 2;
 }
+
+/* Вертикальные линии между блоками: объект | база | разница | пояснение. */
+.pair-analysis-table .pair-split {
+  border-left: 1px solid color-mix(in srgb, var(--text-600) 45%, transparent);
+}
+
+/* «Пояснение» — посередине столбца, с нейтральной подложкой. */
+.pair-analysis-table th.pair-analysis-explain-th {
+  text-align: center;
+  vertical-align: middle;
+  background: color-mix(in srgb, var(--text-600) 14%, transparent);
+  color: var(--text-100);
+}
+
+/* ₽/м² объекта: при наведении — цифра второго объекта в подсказке, а его
+   клетка подсвечивается. */
+.pair-analysis-table .pair-hover-target {
+  position: relative;
+  display: inline-block;
+  cursor: help;
+  outline: none;
+}
+
+.pair-analysis-table .pair-hover.is-paired {
+  background: var(--accent-dim);
+}
+
+.pair-analysis-table .pair-hover-target:hover::after,
+.pair-analysis-table .pair-hover-target:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  z-index: 40;
+  margin-bottom: 8px;
+  width: max-content;
+  max-width: 300px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-800);
+  box-shadow: var(--shadow-card);
+  color: var(--text-100);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}

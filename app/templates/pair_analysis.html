@@ -135,18 +135,18 @@
         <tr>
           <th class="sections-label-col" rowspan="2">Вид работ</th>
           <th colspan="3" class="group-th group-smeta">{{ o.name }}</th>
-          <th colspan="3" class="group-th group-other">{{ b.name }}</th>
-          <th colspan="3" class="group-th group-total">Разница, ₽/м²</th>
-          <th rowspan="2" class="pair-analysis-explain-th">Пояснение</th>
+          <th colspan="3" class="group-th group-other pair-split">{{ b.name }}</th>
+          <th colspan="3" class="group-th group-total pair-split">Разница, ₽/м²</th>
+          <th rowspan="2" class="pair-analysis-explain-th pair-split">Пояснение</th>
         </tr>
         <tr>
           <th class="subgroup-th group-smeta">₽/м²</th>
           <th class="subgroup-th group-smeta">Объём на м²</th>
           <th class="subgroup-th group-smeta">Цена за ед.</th>
-          <th class="subgroup-th group-other">₽/м²</th>
+          <th class="subgroup-th group-other pair-split">₽/м²</th>
           <th class="subgroup-th group-other">Объём на м²</th>
           <th class="subgroup-th group-other">Цена за ед.</th>
-          <th class="subgroup-th group-total">Всего</th>
+          <th class="subgroup-th group-total pair-split">Всего</th>
           <th class="subgroup-th group-total">Проект</th>
           <th class="subgroup-th group-total">Цена</th>
         </tr>
@@ -163,23 +163,27 @@
         <tr>
           <td class="sections-label-col"><span class="sections-label">{{ label }}</span></td>
           <td colspan="3" class="pair-analysis-board-value">{{ left }}</td>
-          <td colspan="3" class="pair-analysis-board-value">{{ right }}</td>
-          <td colspan="3"></td>
-          <td></td>
+          <td colspan="3" class="pair-analysis-board-value pair-split">{{ right }}</td>
+          <td colspan="3" class="pair-split"></td>
+          <td class="pair-split"></td>
         </tr>
         {% endfor %}
       </tbody>
       <tbody>
         {% for row in result.rows %}
+        {% set row_index = loop.index %}
         <tr>
           <td class="sections-label-col">
             <span class="sections-label" title="{{ row.label }}">{{ row.label }}</span>
             {% if row.coef_unit %}<span class="avg-count-note">объём — {{ row.coef_unit }}</span>{% endif %}
           </td>
-          {% for side in (row.object, row.base) %}
-          <td class="sections-value">
-            <span class="sections-number">{{ side.per_sqm_display }}</span>
-            <span class="avg-count-note">{{ side.cost_display }}</span>
+          {% for side, other, other_name in ((row.object, row.base, b.name), (row.base, row.object, o.name)) %}
+          <td class="sections-value pair-hover{{ ' pair-split' if loop.index0 == 1 }}" data-pair="row-{{ row_index }}">
+            <span class="pair-hover-target" tabindex="0"
+                  data-tooltip="«{{ other_name }}»: {{ other.per_sqm_display }} ₽/м² · {{ other.cost_display }}. Разница «{{ o.name }}» − «{{ b.name }}»: {{ row.diff_display }}">
+              <span class="sections-number">{{ side.per_sqm_display }}</span>
+              <span class="avg-count-note">{{ side.cost_display }}</span>
+            </span>
           </td>
           <td class="sections-value col-per-sqm">
             <span class="sections-number">{{ side.coef_display }}</span>
@@ -187,31 +191,32 @@
           </td>
           <td class="sections-value col-per-sqm"><span class="sections-number">{{ side.unit_price_display }}</span></td>
           {% endfor %}
-          <td class="sections-value col-total-cost{{ ' is-worse' if row.dearer }}"><span class="sections-number">{{ row.diff_display }}</span></td>
+          <td class="sections-value col-total-cost pair-split{{ ' is-worse' if row.dearer }}"><span class="sections-number">{{ row.diff_display }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ row.volume_display }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ row.price_display }}</span></td>
-          <td class="pair-analysis-explain">{{ row.explanation }}</td>
+          <td class="pair-analysis-explain pair-split">{{ row.explanation }}</td>
         </tr>
         {% endfor %}
       </tbody>
       <tfoot>
         {% for total in result.totals %}
+        {% set total_index = loop.index %}
         <tr>
           <td class="sections-label-col">{{ total.label }}</td>
-          <td class="sections-value">
-            <span class="sections-number">{{ total.object.per_sqm_display }}</span>
-            <span class="avg-count-note">{{ total.object.cost_display }}</span>
+          {% for side, other, other_name in ((total.object, total.base, b.name), (total.base, total.object, o.name)) %}
+          <td class="sections-value pair-hover{{ ' pair-split' if loop.index0 == 1 }}" data-pair="total-{{ total_index }}">
+            <span class="pair-hover-target" tabindex="0"
+                  data-tooltip="«{{ other_name }}»: {{ other.per_sqm_display }} ₽/м² · {{ other.cost_display }}. Разница «{{ o.name }}» − «{{ b.name }}»: {{ total.diff_display }}">
+              <span class="sections-number">{{ side.per_sqm_display }}</span>
+              <span class="avg-count-note">{{ side.cost_display }}</span>
+            </span>
           </td>
           <td class="sections-value"></td><td class="sections-value"></td>
-          <td class="sections-value">
-            <span class="sections-number">{{ total.base.per_sqm_display }}</span>
-            <span class="avg-count-note">{{ total.base.cost_display }}</span>
-          </td>
-          <td class="sections-value"></td><td class="sections-value"></td>
-          <td class="sections-value"><span class="sections-number">{{ total.diff_display }}</span></td>
+          {% endfor %}
+          <td class="sections-value pair-split"><span class="sections-number">{{ total.diff_display }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ total.volume_display }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ total.price_display }}</span></td>
-          <td class="pair-analysis-explain">Не разложено: {{ total.rest_display }}</td>
+          <td class="pair-analysis-explain pair-split">Не разложено: {{ total.rest_display }}</td>
         </tr>
         {% endfor %}
       </tfoot>
@@ -227,6 +232,20 @@
 {% endif %}
 
 <script>
+  (function () {
+    // Наведение на ₽/м² одного объекта подсвечивает ту же клетку второго.
+    document.querySelectorAll('.pair-hover').forEach(function (cell) {
+      var partners = document.querySelectorAll('.pair-hover[data-pair="' + cell.dataset.pair + '"]');
+      function mark(on) {
+        partners.forEach(function (other) { other.classList.toggle('is-paired', on); });
+      }
+      cell.addEventListener('mouseenter', function () { mark(true); });
+      cell.addEventListener('mouseleave', function () { mark(false); });
+      cell.addEventListener('focusin', function () { mark(true); });
+      cell.addEventListener('focusout', function () { mark(false); });
+    });
+  })();
+
   (function () {
     var swap = document.getElementById('pair-swap');
     if (!swap) return;
