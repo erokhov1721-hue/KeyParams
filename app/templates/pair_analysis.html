@@ -54,14 +54,12 @@
       <option value="{{ slug }}" {{ 'selected' if slug == base }}>{{ names[slug] }}</option>
       {% endfor %}
     </select>
-    <label class="object-picker-label" for="pair-work">Вид работ</label>
-    <select id="pair-work" name="work" class="object-picker-select" onchange="this.form.submit()">
-      <option value="">Все виды работ</option>
-      {% for key, label in work_choices %}
-      <option value="{{ key }}" {{ 'selected' if key == work_key }}>{{ label }}</option>
-      {% endfor %}
-    </select>
   </div>
+  {# Выбранные виды работ (значок фильтра у «Вид работ» в таблице) едут с
+     формой, иначе смена объекта их сбрасывала бы. #}
+  {% for key in work_keys %}
+  <input type="hidden" name="work" value="{{ key }}">
+  {% endfor %}
 
   <div class="adjust-form pair-adjust">
     <div class="adjust-radio-group">
@@ -164,7 +162,17 @@
          данными объекта: к табло выше они не относятся. #}
       <tbody class="pair-analysis-works-head">
         <tr>
-          <th rowspan="2" class="sections-label-col">Вид работ</th>
+          <th rowspan="2" class="sections-label-col pair-work-head">
+            <span class="pair-work-title">Вид работ</span>
+            <button type="button" class="pair-work-toggle{{ ' is-active' if work_keys }}" id="pair-work-toggle"
+                    aria-expanded="false" aria-controls="pair-work-filter"
+                    title="Выбрать виды работ для сравнения">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 5h18l-7 8v5l-4 2v-7L3 5Z"/>
+              </svg>
+              {% if work_keys %}<span class="filter-count">{{ work_keys | length }}</span>{% endif %}
+            </button>
+          </th>
           <th colspan="3" class="group-th group-smeta">{{ o.name }}</th>
           <th colspan="3" class="group-th group-base pair-split">{{ b.name }}</th>
           <th colspan="3" class="group-th group-total pair-split">Разница, ₽/м²</th>
@@ -241,6 +249,27 @@
       </tfoot>
     </table>
   </div>
+  {# Список видов работ — вне таблицы, чтобы её край и прилипающий первый
+     столбец его не обрезали; открывается под значком у «Вид работ». #}
+    <form class="pair-work-filter" id="pair-work-filter" method="get"
+          action="{{ url_for('main.pair_analysis_page') }}" hidden>
+      {% for name, value in work_keep %}
+      <input type="hidden" name="{{ name }}" value="{{ value }}">
+      {% endfor %}
+      <p class="pair-work-filter-title">Какие виды работ сравнивать</p>
+      <div class="pair-work-filter-list">
+        {% for key, label in work_choices %}
+        <label class="pair-work-filter-item">
+          <input type="checkbox" name="work" value="{{ key }}" {{ 'checked' if key in work_keys }}>
+          <span>{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="pair-work-filter-actions">
+        <button type="submit" class="btn btn-primary">Применить</button>
+        <a class="btn btn-secondary" href="{{ work_reset_url }}">Все виды работ</a>
+      </div>
+    </form>
   <p class="sections-sub pair-analysis-foot">
     Объём на м² — сколько этого вида работ приходится на 1 м² общей площади
     (месяцы и лифты — на 10 000 м²). «Проект» — часть разницы от другого
@@ -261,6 +290,52 @@
       cell.addEventListener('mouseenter', function () { mark(true); });
       cell.addEventListener('mouseleave', function () { mark(false); });
     });
+  })();
+
+  (function () {
+    // Значок фильтра у «Вид работ»: открывает и закрывает список галочек.
+    var toggle = document.getElementById('pair-work-toggle');
+    var panel = document.getElementById('pair-work-filter');
+    if (!toggle || !panel) return;
+    // В корень страницы: у карточки размытие фона, а внутри неё «прилипший к
+    // экрану» список отсчитывался бы от карточки и уезжал от значка.
+    document.body.appendChild(panel);
+    function show(on) {
+      panel.hidden = !on;
+      if (on) {
+        // Под значком, а если внизу экрана места мало — над ним; список
+        // галочек ужимается, чтобы кнопки всегда были видны.
+        var box = toggle.getBoundingClientRect();
+        var list = panel.querySelector('.pair-work-filter-list');
+        var below = window.innerHeight - box.bottom - 16;
+        var above = box.top - 16;
+        var room = Math.max(below, above);
+        list.style.maxHeight = '';
+        var extra = panel.offsetHeight - list.offsetHeight;
+        list.style.maxHeight = Math.max(120, Math.min(360, room - extra - 6)) + 'px';
+        var top = below >= panel.offsetHeight + 6 || below >= above
+          ? box.bottom + 6
+          : box.top - panel.offsetHeight - 6;
+        panel.style.top = Math.max(8, top) + 'px';
+        panel.style.left = box.left + 'px';
+      }
+      toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
+    toggle.addEventListener('click', function (event) {
+      event.stopPropagation();
+      show(panel.hidden);
+    });
+    panel.addEventListener('click', function (event) { event.stopPropagation(); });
+    document.addEventListener('click', function () { show(false); });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') show(false);
+    });
+    // Список привязан к месту на экране — при прокрутке он бы уехал от значка.
+    window.addEventListener('scroll', function (event) {
+      if (panel.contains(event.target)) return;   // прокрутка самого списка
+      show(false);
+    }, true);
+    window.addEventListener('resize', function () { show(false); });
   })();
 
   (function () {

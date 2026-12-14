@@ -4900,10 +4900,12 @@ tbody .label-area.is-empty {
 
 .pair-analysis-picker {
   grid-template-columns: auto minmax(0, 420px) auto;
+  justify-content: start;
 }
 
 .pair-analysis-picker .pair-swap {
   grid-row: span 2;
+  justify-self: start;
   align-self: center;
   padding: 6px 12px;
   font-size: 18px;
@@ -4969,8 +4971,76 @@ tbody .label-area.is-empty {
   min-height: 0;
 }
 
-.pair-analysis-picker #pair-work {
-  grid-column: 2;
+/* «Вид работ» со значком фильтра: по нажатию — список галочек, можно
+   выбрать несколько видов работ сразу. */
+.pair-analysis-table th.pair-work-head {
+  position: relative;
+  text-align: left;
+}
+
+.pair-work-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-500);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.pair-work-toggle:hover,
+.pair-work-toggle.is-active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.pair-work-filter {
+  position: fixed;
+  z-index: 60;
+  width: 320px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-800);
+  box-shadow: var(--shadow-card);
+  font-weight: 400;
+  text-align: left;
+}
+
+.pair-work-filter[hidden] {
+  display: none;
+}
+
+.pair-work-filter-title {
+  margin: 0 0 8px;
+  font-weight: 700;
+  color: var(--text-100);
+}
+
+.pair-work-filter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.pair-work-filter-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-100);
+  cursor: pointer;
+}
+
+.pair-work-filter-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 /* Вертикальные линии между блоками: объект | база | разница | пояснение. */

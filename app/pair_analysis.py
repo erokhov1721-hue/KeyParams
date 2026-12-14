@@ -298,18 +298,19 @@ def _total(label, rows, obj, base, keep):
     }
 
 
-def build(obj, base, work_key=None):
+def build(obj, base, work_keys=None):
     """Сравнение ``obj`` против ``base``.
 
     Каждый — словарь: ``slug``, ``name``, ``area`` (м², может быть None),
     ``costs`` — ``{вид работ: ₽}`` уже с поправками, ``quantities`` —
     ``{вид работ: объём}``, ``notes`` — почему поправка не применена.
-    ``work_key`` — сравнить только этот вид работ: в таблице одна строка, а
-    итог и фраза сверху — по нему одному.
+    ``work_keys`` — сравнить только эти виды работ: в таблице только они (в
+    порядке сметы), а итог и фраза сверху — по ним одним.
     """
     names = (obj["name"], base["name"])
     rows = []
-    keys = [work_key] if work_key else estimate_sections.CATEGORY_KEYS
+    chosen = set(work_keys or ())
+    keys = [key for key in estimate_sections.CATEGORY_KEYS if not chosen or key in chosen]
     for key in keys:
         if obj["costs"].get(key) is None and base["costs"].get(key) is None:
             continue
@@ -341,9 +342,13 @@ def build(obj, base, work_key=None):
             "tips": tips,
         })
 
-    if work_key:
-        label = estimate_sections.CATEGORY_LABELS.get(work_key, work_key)
-        totals = [_total(f"Итого: {label}", rows, obj, base, lambda key: True)]
+    if chosen:
+        if len(chosen) == 1:
+            only = next(iter(chosen))
+            label = f"Итого: {estimate_sections.CATEGORY_LABELS.get(only, only)}"
+        else:
+            label = "Итого по выбранным видам работ"
+        totals = [_total(label, rows, obj, base, lambda key: True)]
     else:
         totals = [_total(label, rows, obj, base, keep) for label, keep in TOTALS]
     grand = totals[-1]

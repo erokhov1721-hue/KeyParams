@@ -716,9 +716,9 @@ def _pair_analysis_result():
     obj, base = request.args.get("obj"), request.args.get("base")
     obj = obj if obj in allowed else None
     base = base if base in allowed else None
-    work_key = request.args.get("work") or None
-    if work_key not in estimate_sections.CATEGORY_LABELS:
-        work_key = None
+    # Видов работ можно выбрать несколько; незнакомые ключи — мимо.
+    asked = set(request.args.getlist("work"))
+    work_keys = [key for key in estimate_sections.CATEGORY_KEYS if key in asked]
     adjustments = _pair_analysis_adjustments()
     use_increase = bool(request.args.get("increase_on"))
     result = None
@@ -731,11 +731,11 @@ def _pair_analysis_result():
                                 adjustments)
             for slug in pair
         ]
-        result = pair_analysis.build(*sides, work_key=work_key)
+        result = pair_analysis.build(*sides, work_keys=work_keys)
     choice = {
         "slugs": sorted(filters["slugs"], key=lambda slug: names[slug].lower()),
         "filters": filters,
-        "work_key": work_key,
+        "work_keys": work_keys,
         "work_choices": [
             (key, estimate_sections.CATEGORY_LABELS[key])
             for key in estimate_sections.CATEGORY_KEYS
@@ -763,8 +763,17 @@ def pair_analysis_page():
         for name, values in query.items() if name not in project_filter.GROUP_KEYS
         for value in values
     ]
+    # Всё, кроме видов работ, — для окошка выбора видов работ: оно меняет
+    # только их, а объекты, фильтр и поправки оставляет как есть.
+    work_keep = [
+        (name, value) for name, values in query.items() if name != "work" for value in values
+    ]
     return render_template(
         "pair_analysis.html", result=result, query=query, **choice,
+        work_keep=work_keep,
+        work_reset_url=url_for("main.pair_analysis_page") + (
+            "?" + urlencode(work_keep) if work_keep else ""
+        ),
         list_url=url_for("main.pair_analysis_page"),
         filter_keep=keep,
         filter_keep_query=urlencode(keep),
@@ -821,8 +830,11 @@ def _pair_analysis_conditions(choice):
         )
     parts.append("с подписанным и прогнозируемым удорожанием" if choice["use_increase"]
                  else "по смете (ДГП), без удорожания")
-    if choice["work_key"]:
-        parts.append(f"только вид работ «{estimate_sections.CATEGORY_LABELS[choice['work_key']]}»")
+    labels = [estimate_sections.CATEGORY_LABELS[key] for key in choice["work_keys"]]
+    if len(labels) == 1:
+        parts.append(f"только вид работ «{labels[0]}»")
+    elif labels:
+        parts.append("только виды работ: " + ", ".join(f"«{label}»" for label in labels))
     return "; ".join(parts) + "."
 
 

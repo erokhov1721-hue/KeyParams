@@ -112,12 +112,28 @@ def test_one_kind_of_work_narrows_the_table_and_the_summary():
     obj = _side("Тушино", 1000.0, {"roof": 200_000.0, "facade": 900_000.0}, {"roof": 200.0})
     base = _side("СБ6", 1000.0, {"roof": 100_000.0, "facade": 100_000.0}, {"roof": 100.0})
 
-    result = pair_analysis.build(obj, base, work_key="roof")
+    result = pair_analysis.build(obj, base, work_keys=["roof"])
 
     assert [row["key"] for row in result["rows"]] == ["roof"]
     assert len(result["totals"]) == 1
     assert result["totals"][0]["diff_per_sqm"] == pytest.approx(100.0)
     assert result["summary"].startswith("«Тушино» дороже «СБ6» на 100 ₽/м²")
+
+
+def test_several_kinds_of_work_keep_their_order_and_one_total():
+    costs = {"roof": 200_000.0, "facade": 900_000.0, "concrete": 50_000.0}
+    obj = _side("Тушино", 1000.0, costs)
+    base = _side("СБ6", 1000.0, {key: 100_000.0 for key in costs})
+
+    result = pair_analysis.build(obj, base, work_keys=["roof", "facade"])
+
+    keys = [row["key"] for row in result["rows"]]
+    # В порядке видов работ сметы, а не в порядке галочек.
+    assert keys == [key for key in pair_analysis.estimate_sections.CATEGORY_KEYS
+                    if key in ("roof", "facade")]
+    assert len(result["totals"]) == 1
+    assert result["totals"][0]["label"] == "Итого по выбранным видам работ"
+    assert result["totals"][0]["diff_per_sqm"] == pytest.approx(900.0)
 
 
 def test_concrete_carries_the_rebar_coefficient_line():

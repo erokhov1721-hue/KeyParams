@@ -5638,11 +5638,33 @@ def test_pair_analysis_by_one_kind_of_work(tmp_path):
     body = client.get(f"/compare/pair?obj={a}&base={b}&work=roof").get_data(as_text=True)
     xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}&work=roof")
 
-    assert '<option value="roof" selected>' in body
+    assert 'name="work" value="roof" checked' in body
     assert "Кровли на 1 м² здания" in body
     assert "Считается на всю площадь здания" not in body   # инженерные системы ушли
     assert "Итого: Кровли" in body
     assert xlsx.status_code == 200
+
+
+def test_pair_analysis_by_several_kinds_of_work(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+
+    body = client.get(f"/compare/pair?obj={a}&base={b}&work=roof&work=bogus").get_data(as_text=True)
+    picker = body[body.index('id="pair-obj"'):body.index('pair-analysis-table')]
+    both = client.get(f"/compare/pair?obj={a}&base={b}&work=roof&work=facade").get_data(as_text=True)
+    pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}&work=roof&work=facade")
+
+    # Выбор едет с формой объектов: смена объекта его не сбрасывает.
+    assert '<input type="hidden" name="work" value="roof">' in picker
+    assert 'id="pair-work-filter"' in body
+    # Окошко видов работ меняет только их — объекты едут с ним как есть.
+    work_form = body[body.index('id="pair-work-filter"'):]
+    assert f'<input type="hidden" name="obj" value="{a}">' in work_form
+    assert 'name="work" value="roof" checked' in both
+    assert 'name="work" value="facade" checked' in both
+    assert "Итого по выбранным видам работ" in both
+    assert pdf.data.startswith(b"%PDF")
 
 
 def test_pair_analysis_shows_the_facade_coefficient_under_facade(tmp_path):
