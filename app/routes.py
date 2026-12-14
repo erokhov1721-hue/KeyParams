@@ -794,6 +794,9 @@ def pair_analysis_page():
     return render_template(
         "pair_analysis.html", result=result, query=query, **choice,
         work_keep=work_keep,
+        # Адрес этой страницы со всем выбранным — чтобы со страницы объекта
+        # вернуться к тому же сравнению.
+        pair_back_url=request.full_path.rstrip("?"),
         # «Сбросить» в параметрах расчёта: всё, кроме самих параметров, —
         # страница вернётся к обычным (НДС 22 %, без инфляции и удорожания).
         calc_reset_url=url_for("main.pair_analysis_page") + (
@@ -1971,6 +1974,17 @@ def _predicted_increase_report(root, slug):
     return predicted_increase.build_report(lines)
 
 
+def _back_to_pair():
+    """Куда ведёт «Вернуться к сравнению двух объектов» на странице проекта:
+    адрес сравнения, с которого сюда пришли (``back``), — только если это и
+    правда страница сравнения на этом же сайте, иначе кнопки нет."""
+    back = request.args.get("back") or ""
+    pair = url_for("main.pair_analysis_page")
+    if back == pair or back.startswith(pair + "?"):
+        return back
+    return None
+
+
 @bp.route("/projects/<slug>", methods=["GET"])
 def project_page(slug):
     root = _projects_root()
@@ -1995,6 +2009,7 @@ def project_page(slug):
         slug=slug,
         passport=data,
         with_finishing=finishing.has_finishing(root, slug),
+        back_to_pair=_back_to_pair(),
         fields=passport_module.PASSPORT_FIELDS,
         field_labels=passport_module.FIELD_LABELS,
         ocr_fields=data.get("ocr_fields", []),

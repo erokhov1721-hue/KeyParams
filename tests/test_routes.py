@@ -5832,3 +5832,24 @@ def test_every_filter_has_with_finishing(tmp_path):
     picker = pair[pair.index('id="pair-obj"'):pair.index('id="pair-base"')]
     assert f'value="{finished}"' in picker
     assert f'value="{bare}"' not in picker
+
+
+def test_pair_analysis_links_to_the_project_and_back(tmp_path):
+    import html
+    from urllib.parse import quote
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+    pair_url = f"/compare/pair?obj={quote(a)}&base={quote(b)}&work=roof"
+
+    body = client.get(pair_url).get_data(as_text=True)
+    link = re.search(rf'href="(/projects/{re.escape(quote(a))}\?back=[^"]+)"', body).group(1)
+    page = client.get(html.unescape(link)).get_data(as_text=True)
+    back = re.search(r'class="btn btn-secondary back-to-pair" href="([^"]+)"', page).group(1)
+    plain = client.get(f"/projects/{a}").get_data(as_text=True)
+    foreign = client.get(f"/projects/{a}?back=https://example.com/").get_data(as_text=True)
+
+    assert html.unescape(back) == pair_url
+    assert "Вернуться к сравнению двух объектов" not in plain
+    assert "Вернуться к сравнению двух объектов" not in foreign

@@ -6,7 +6,12 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <a class="back-link" href="{{ url_for('main.index') }}">&larr; Все проекты</a>
+    <div class="back-links">
+      <a class="back-link" href="{{ url_for('main.index') }}">&larr; Все проекты</a>
+      {% if back_to_pair %}
+      <a class="btn btn-secondary back-to-pair" href="{{ back_to_pair }}">&larr; Вернуться к сравнению двух объектов</a>
+      {% endif %}
+    </div>
     <h1>
       {{ passport.project_name }}
       {% if with_finishing %}

@@ -171,8 +171,16 @@
               {% if work_keys %}<span class="filter-count">{{ work_keys | length }}</span>{% endif %}
             </button>
           </th>
-          <th colspan="3" class="group-th group-smeta">{{ o.name }}</th>
-          <th colspan="3" class="group-th group-base pair-split">{{ b.name }}</th>
+          {# Название — ссылка на страницу объекта; там будет кнопка
+             «Вернуться к сравнению двух объектов». #}
+          <th colspan="3" class="group-th group-smeta">
+            <a class="pair-project-link" href="{{ url_for('main.project_page', slug=o.slug, back=pair_back_url) }}"
+               title="Открыть страницу объекта">{{ o.name }}</a>
+          </th>
+          <th colspan="3" class="group-th group-base pair-split">
+            <a class="pair-project-link" href="{{ url_for('main.project_page', slug=b.slug, back=pair_back_url) }}"
+               title="Открыть страницу объекта">{{ b.name }}</a>
+          </th>
           <th colspan="3" class="group-th group-total pair-split">Разница, ₽/м²</th>
           <th rowspan="2" class="pair-analysis-explain-th pair-split">Пояснение</th>
         </tr>

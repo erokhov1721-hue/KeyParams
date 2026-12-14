@@ -5336,3 +5336,33 @@ tbody .label-area.is-empty {
   background: transparent;
   color: var(--accent);
 }
+
+/* Страница объекта, открытая из «Сравнения двух объектов»: рядом с «Все
+   проекты» — кнопка обратно к тому же сравнению. */
+.back-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.back-links .back-link {
+  margin-bottom: 0;
+}
+
+.btn.back-to-pair {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+/* Название объекта в шапке сравнения — ссылка на его страницу. */
+.pair-analysis-table .pair-project-link {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dashed currentColor;
+}
+
+.pair-analysis-table .pair-project-link:hover {
+  border-bottom-style: solid;
+}
