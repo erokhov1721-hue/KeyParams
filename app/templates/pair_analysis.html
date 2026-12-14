@@ -133,11 +133,13 @@
       </colgroup>
       <thead>
         <tr>
+          {# Табло — без заливки, как в PDF: цветные названия — у шапки работ
+             ниже. Столбцы разницы и пояснения в табло пустые и без рамок. #}
           <th class="sections-label-col"></th>
-          <th colspan="3" class="group-th group-smeta">{{ o.name }}</th>
-          <th colspan="3" class="group-th group-other pair-split">{{ b.name }}</th>
-          <th colspan="3" class="group-th group-total pair-split">Разница, ₽/м²</th>
-          <th class="pair-analysis-explain-th pair-split">Пояснение</th>
+          <th colspan="3" class="pair-board-name">{{ o.name }}</th>
+          <th colspan="3" class="pair-board-name pair-split">{{ b.name }}</th>
+          <th colspan="3" class="pair-board-blank pair-board-edge"></th>
+          <th class="pair-board-blank"></th>
         </tr>
       </thead>
       {# Табло — строками той же таблицы, чтобы значения объекта стояли ровно
@@ -153,8 +155,8 @@
           <td class="sections-label-col"><span class="sections-label">{{ label }}</span></td>
           <td colspan="3" class="pair-analysis-board-value">{{ left }}</td>
           <td colspan="3" class="pair-analysis-board-value pair-split">{{ right }}</td>
-          <td colspan="3" class="pair-split"></td>
-          <td class="pair-split"></td>
+          <td colspan="3" class="pair-board-blank pair-board-edge"></td>
+          <td class="pair-board-blank"></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -162,17 +164,22 @@
          данными объекта: к табло выше они не относятся. #}
       <tbody class="pair-analysis-works-head">
         <tr>
-          <th class="sections-label-col">Вид работ</th>
+          <th rowspan="2" class="sections-label-col">Вид работ</th>
+          <th colspan="3" class="group-th group-smeta">{{ o.name }}</th>
+          <th colspan="3" class="group-th group-base pair-split">{{ b.name }}</th>
+          <th colspan="3" class="group-th group-total pair-split">Разница, ₽/м²</th>
+          <th rowspan="2" class="pair-analysis-explain-th pair-split">Пояснение</th>
+        </tr>
+        <tr>
           <th class="subgroup-th group-smeta">₽/м²</th>
           <th class="subgroup-th group-smeta">Объём на м²</th>
           <th class="subgroup-th group-smeta">Цена за ед.</th>
-          <th class="subgroup-th group-other pair-split">₽/м²</th>
-          <th class="subgroup-th group-other">Объём на м²</th>
-          <th class="subgroup-th group-other">Цена за ед.</th>
+          <th class="subgroup-th group-base pair-split">₽/м²</th>
+          <th class="subgroup-th group-base">Объём на м²</th>
+          <th class="subgroup-th group-base">Цена за ед.</th>
           <th class="subgroup-th group-total pair-split">Всего</th>
           <th class="subgroup-th group-total">Проект</th>
           <th class="subgroup-th group-total">Цена</th>
-          <th class="pair-analysis-explain-sub pair-split"></th>
         </tr>
       </tbody>
       <tbody>
@@ -204,9 +211,9 @@
         {% if row.extra %}
         <tr class="pair-analysis-subrow">
           <td class="sections-label-col"><span class="sections-label">{{ row.extra.label }}</span></td>
-          <td colspan="3" class="pair-analysis-board-value">{{ row.extra.object_display }}</td>
-          <td colspan="3" class="pair-analysis-board-value pair-split">{{ row.extra.base_display }}</td>
-          <td colspan="3" class="pair-analysis-board-value pair-split">{{ row.extra.diff_display }}</td>
+          <td colspan="3" class="sections-value"><span class="sections-number">{{ row.extra.object_display }}</span></td>
+          <td colspan="3" class="sections-value pair-split"><span class="sections-number">{{ row.extra.base_display }}</span></td>
+          <td colspan="3" class="sections-value pair-split"><span class="sections-number">{{ row.extra.diff_display }}</span></td>
           <td class="pair-analysis-explain pair-split">{{ row.extra.explanation }}</td>
         </tr>
         {% endif %}

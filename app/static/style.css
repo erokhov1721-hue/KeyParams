@@ -5005,14 +5005,57 @@ tbody .label-area.is-empty {
   vertical-align: bottom;
 }
 
-.pair-analysis-works-head th.pair-analysis-explain-sub {
-  background: color-mix(in srgb, var(--text-600) 14%, transparent);
+/* Табло сверху — как в PDF: названия объектов без заливки, а столбцы
+   разницы и пояснения в нём пустые, без рамок и фона — табло кончается на
+   втором объекте. */
+.pair-analysis-table thead th.pair-board-name {
+  text-align: center;
+  font-weight: 700;
+  color: var(--text-100);
+}
+
+.pair-analysis-table .pair-board-blank,
+.pair-analysis-table tbody tr + tr td.pair-board-blank {
+  background: transparent;
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+}
+
+/* В прилипающей шапке пустые клетки — цвета карточки, иначе строки при
+   прокрутке просвечивали бы сквозь них. */
+.pair-analysis-table thead th.pair-board-blank {
+  background: var(--bg-800);
+  border-bottom-color: transparent;
+}
+
+.pair-analysis-table .pair-board-edge {
+  border-left: 1px solid var(--border);
+}
+
+/* База — фиолетовым, как в PDF: объект синий, база фиолетовая, разница
+   зелёная. */
+.pair-analysis-table .group-base { background: var(--purple-dim); }
+.pair-analysis-table .group-th.group-base { color: var(--purple); }
+.pair-analysis-table .group-th.group-smeta,
+.pair-analysis-table .group-th.group-base,
+.pair-analysis-table .group-th.group-total {
+  font-weight: 700;
+}
+
+.pair-analysis-works-head tr + tr th {
+  border-top: none;
 }
 
 /* «Коэффициент арматуры» — строка-уточнение под «Монолит + МК». */
 .pair-analysis-subrow .sections-label-col .sections-label {
   padding-left: 12px;
   font-weight: 500;
+  /* Подпись длинная («…за общую площадь по СП, м²(фас)/м²») — целиком, а
+     не обрезанной на второй строке. */
+  display: block;
+  -webkit-line-clamp: unset;
+  max-height: none;
+  overflow: visible;
 }
 
 /* Подсказка к цифрам разницы: что это за число и как получено. */
