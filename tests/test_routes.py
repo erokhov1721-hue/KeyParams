@@ -5645,6 +5645,36 @@ def test_pair_analysis_by_one_kind_of_work(tmp_path):
     assert xlsx.status_code == 200
 
 
+def test_pair_analysis_shows_the_facade_coefficient_under_facade(tmp_path):
+    import io
+    import openpyxl
+    from app import passport as passport_module, storage
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    facade = [{"number": "7", "label": "Фасад",
+               "values": {"Объем": None, "ДГП": 9_000_000.0, "ИТОГО ДС": None,
+                          "Предполагаемое ДС": None}}]
+    a = _apply_master_import_with_rows(tmp_path, "ФасадА", facade, total_area_sqm=1000.0)
+    b = _apply_master_import_with_rows(tmp_path, "ФасадБ", facade, total_area_sqm=1000.0)
+    for slug, value in ((a, 610.0), (b, 550.0)):
+        path = storage.passport_path(tmp_path, slug)
+        data = passport_module.load_passport(path)
+        data[passport_module.FACADE_AREA_FIELD] = value
+        passport_module.save_passport(data, path)
+
+    body = client.get(f"/compare/pair?obj={a}&base={b}&work=facade").get_data(as_text=True)
+    pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}")
+    xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}")
+
+    assert "Коэффициент фасада за общую площадь по СП, м²(фас)/м²" in body
+    assert "0,61 против 0,55" in body
+    assert pdf.data.startswith(b"%PDF")
+    ws = openpyxl.load_workbook(io.BytesIO(xlsx.data)).active
+    texts = [str(cell.value) for row in ws.iter_rows() for cell in row if cell.value is not None]
+    assert "Коэффициент фасада за общую площадь по СП, м²(фас)/м²" in texts
+
+
 def test_pair_analysis_shows_the_rebar_coefficient_under_concrete(tmp_path):
     import io
     import openpyxl

@@ -679,9 +679,10 @@ def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
     }
     cost_table = master_import.load_cost_table(root, slug)
     quantities = master_import.quantities_from_cost_table(cost_table) if cost_table else {}
+    facade_area = _facade_area(root, slug, passport)
     for key, value in (
         ("concrete", _concrete_volume(root, slug, passport)),
-        ("facade", _facade_area(root, slug, passport)),
+        ("facade", facade_area),
     ):
         if value:
             quantities[key] = float(value)
@@ -696,6 +697,8 @@ def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
         "year": passport.get("year_signed"),
         "building_class": passport.get("building_class"),
         "rebar": passport.get(passport_module.REBAR_COEFFICIENT_FIELD),
+        # Та же формула, что на странице проекта и в «Сравнить объекты».
+        "facade_coef": passport_module.facade_coefficient(passport, facade_area),
     }
 
 

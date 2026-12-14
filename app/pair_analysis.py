@@ -159,31 +159,60 @@ def _explain(key, obj, base, a, b, diff, names):
 
 
 REBAR_LABEL = "Коэффициент арматуры (средний), кг/м³"
+FACADE_LABEL = "Коэффициент фасада за общую площадь по СП, м²(фас)/м²"
 
 
-def _rebar(obj, base):
-    """Строка под «Монолит + МК»: сколько арматуры на 1 м³ бетона у обоих
-    объектов. Показывается всегда, когда есть бетон, — и прочерком, если
-    коэффициент не указан."""
-    a, b = obj.get("rebar"), base.get("rebar")
+def _signed_ratio(value):
+    if value is None:
+        return DASH
+    text = f"{abs(value):.2f}".replace(".", ",")
+    if text == "0,00":
+        return text
+    return ("+" if value > 0 else "−") + text
+
+
+# Показатель, который стоит строкой под видом работ: у «Монолит + МК» —
+# арматура на 1 м³ бетона, у «Фасада» — площадь фасада на 1 м² общей площади.
+# (поле стороны, подпись, как писать число, как писать разницу, начало
+# пояснения, хвост пояснения)
+EXTRA_LINES = {
+    "concrete": (
+        "rebar", REBAR_LABEL, _number, lambda diff: _signed(diff, "кг/м³"),
+        lambda a, b: f"Арматуры на 1 м³ бетона: {_number(a)} против {_number(b)} кг/м³",
+        "Входит в цену м³ бетона выше.",
+    ),
+    "facade": (
+        "facade_coef", FACADE_LABEL, _ratio, _signed_ratio,
+        lambda a, b: (
+            f"Фасада на 1 м² общей площади здания: {_ratio(a)} против {_ratio(b)} м²"
+        ),
+        "Чем больше фасада на м² здания, тем дороже фасад в пересчёте на м².",
+    ),
+}
+
+
+def _extra(key, obj, base):
+    """Строка под видом работ (см. ``EXTRA_LINES``) — показывается всегда,
+    когда есть сам вид работ, и прочерком, если показатель не указан."""
+    if key not in EXTRA_LINES:
+        return None
+    field, label, show, show_diff, compare, tail = EXTRA_LINES[key]
+    a, b = obj.get(field), base.get(field)
     diff = a - b if a is not None and b is not None else None
     if diff is None:
         missing = [side["name"] for side, value in ((obj, a), (base, b)) if value is None]
         explanation = "Коэффициент не указан у «" + "» и «".join(missing) + "»."
     else:
         pct = _percent(a, b)
-        explanation = (
-            f"Арматуры на 1 м³ бетона: {_number(a)} против {_number(b)} кг/м³"
-            f"{f' ({pct})' if pct else ''}. Входит в цену м³ бетона выше."
-        )
+        explanation = f"{compare(a, b)}{f' ({pct})' if pct else ''}. {tail}"
     return {
-        "label": REBAR_LABEL,
+        "label": label,
         "object": a,
         "base": b,
-        "object_display": _number(a),
-        "base_display": _number(b),
+        "object_display": show(a),
+        "base_display": show(b),
         "diff": diff,
-        "diff_display": _signed(diff, "кг/м³"),
+        "diff_display": show_diff(diff),
         "explanation": explanation,
     }
 
@@ -308,7 +337,7 @@ def build(obj, base, work_key=None):
             "volume_display": _signed(volume_effect),
             "price_display": _signed(price_effect),
             "dearer": diff is not None and diff > 0,
-            "rebar": _rebar(obj, base) if key == "concrete" else None,
+            "extra": _extra(key, obj, base),
             "tips": tips,
         })
 

@@ -201,13 +201,13 @@
           <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.price }}">{{ row.price_display }}</span></td>
           <td class="pair-analysis-explain pair-split">{{ row.explanation }}</td>
         </tr>
-        {% if row.rebar %}
+        {% if row.extra %}
         <tr class="pair-analysis-subrow">
-          <td class="sections-label-col"><span class="sections-label">{{ row.rebar.label }}</span></td>
-          <td colspan="3" class="pair-analysis-board-value">{{ row.rebar.object_display }}</td>
-          <td colspan="3" class="pair-analysis-board-value pair-split">{{ row.rebar.base_display }}</td>
-          <td colspan="3" class="pair-analysis-board-value pair-split">{{ row.rebar.diff_display }}</td>
-          <td class="pair-analysis-explain pair-split">{{ row.rebar.explanation }}</td>
+          <td class="sections-label-col"><span class="sections-label">{{ row.extra.label }}</span></td>
+          <td colspan="3" class="pair-analysis-board-value">{{ row.extra.object_display }}</td>
+          <td colspan="3" class="pair-analysis-board-value pair-split">{{ row.extra.base_display }}</td>
+          <td colspan="3" class="pair-analysis-board-value pair-split">{{ row.extra.diff_display }}</td>
+          <td class="pair-analysis-explain pair-split">{{ row.extra.explanation }}</td>
         </tr>
         {% endif %}
         {% endfor %}

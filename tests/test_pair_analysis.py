@@ -127,9 +127,9 @@ def test_concrete_carries_the_rebar_coefficient_line():
 
     row = _row(pair_analysis.build(obj, base), "concrete")
 
-    assert row["rebar"]["object_display"] == "185"
-    assert row["rebar"]["diff_display"] == "+22 кг/м³"
-    assert "185 против 163 кг/м³ (+13 %)" in row["rebar"]["explanation"]
+    assert row["extra"]["object_display"] == "185"
+    assert row["extra"]["diff_display"] == "+22 кг/м³"
+    assert "185 против 163 кг/м³ (+13 %)" in row["extra"]["explanation"]
 
 
 def test_rebar_line_shows_even_without_a_coefficient():
@@ -138,8 +138,32 @@ def test_rebar_line_shows_even_without_a_coefficient():
 
     result = pair_analysis.build(obj, base)
 
-    assert _row(result, "concrete")["rebar"]["explanation"] == "Коэффициент не указан у «Тушино» и «СБ6»."
-    assert _row(result, "roof")["rebar"] is None
+    assert _row(result, "concrete")["extra"]["explanation"] == "Коэффициент не указан у «Тушино» и «СБ6»."
+    assert _row(result, "roof")["extra"] is None
+
+
+def test_facade_carries_the_facade_coefficient_line():
+    obj = _side("Тушино", 1000.0, {"facade": 600_000.0}, {"facade": 610.0})
+    base = _side("СБ6", 1000.0, {"facade": 500_000.0}, {"facade": 550.0})
+    obj["facade_coef"], base["facade_coef"] = 0.61, 0.55
+
+    row = _row(pair_analysis.build(obj, base), "facade")
+
+    assert row["extra"]["label"] == "Коэффициент фасада за общую площадь по СП, м²(фас)/м²"
+    assert row["extra"]["object_display"] == "0,61"
+    assert row["extra"]["diff_display"] == "+0,06"
+    assert "0,61 против 0,55" in row["extra"]["explanation"]
+    assert "(+11 %)" in row["extra"]["explanation"]
+
+
+def test_facade_coefficient_line_shows_even_without_a_value():
+    obj = _side("Тушино", 1000.0, {"facade": 600_000.0, "concrete": 1.0})
+    base = _side("СБ6", 1000.0, {"facade": 500_000.0})
+
+    result = pair_analysis.build(obj, base)
+
+    assert _row(result, "facade")["extra"]["explanation"] == "Коэффициент не указан у «Тушино» и «СБ6»."
+    assert _row(result, "concrete")["extra"]["label"].startswith("Коэффициент арматуры")
 
 
 def test_difference_cells_carry_hints_with_the_rows_own_numbers():

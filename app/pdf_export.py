@@ -1652,7 +1652,7 @@ def build_pair_analysis_pdf(result, conditions) -> bytes:
     group_row.append(Paragraph("Пояснение", styles["head"]))
     subhead_row.append("")
     data = [group_row, subhead_row]
-    rebar_rows = []
+    extra_rows = []
 
     for row in result["rows"]:
         line = [Paragraph(_esc(row["label"]), styles["cell"])]
@@ -1672,15 +1672,15 @@ def build_pair_analysis_pdf(result, conditions) -> bytes:
             Paragraph(_esc(row["explanation"]), styles["cell"]),
         ]
         data.append(line)
-        rebar = row.get("rebar")
-        if rebar:
-            rebar_rows.append(len(data))
+        extra = row.get("extra")
+        if extra:
+            extra_rows.append(len(data))
             data.append([
-                Paragraph(_esc(rebar["label"]), styles["cell"]),
-                Paragraph(rebar["object_display"], styles["cell_right"]), "", "",
-                Paragraph(rebar["base_display"], styles["cell_right"]), "", "",
-                Paragraph(rebar["diff_display"], styles["cell_right"]), "", "",
-                Paragraph(_esc(rebar["explanation"]), styles["cell"]),
+                Paragraph(_esc(extra["label"]), styles["cell"]),
+                Paragraph(extra["object_display"], styles["cell_right"]), "", "",
+                Paragraph(extra["base_display"], styles["cell_right"]), "", "",
+                Paragraph(extra["diff_display"], styles["cell_right"]), "", "",
+                Paragraph(_esc(extra["explanation"]), styles["cell"]),
             ])
     for total in result["totals"]:
         data.append([
@@ -1711,7 +1711,7 @@ def build_pair_analysis_pdf(result, conditions) -> bytes:
         col = 1 + index * 3
         style.append(("SPAN", (col, 0), (col + 2, 0)))
         style.append(("BACKGROUND", (col, 0), (col + 2, 1), _fade(color, 0.88)))
-    for line in rebar_rows:
+    for line in extra_rows:
         for col in (1, 4, 7):
             style.append(("SPAN", (col, line), (col + 2, line)))
     table.setStyle(TableStyle(style))
