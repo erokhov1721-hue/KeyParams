@@ -4986,8 +4986,7 @@ tbody .label-area.is-empty {
   color: var(--text-100);
 }
 
-/* Наведение на клетку объекта подсвечивает три его клетки в строке и три
-   клетки второго объекта. */
+/* Наведение на клетку подсвечивает её и ту же клетку второго объекта. */
 .pair-analysis-table .pair-hover.is-paired {
   background: var(--accent-dim);
 }
