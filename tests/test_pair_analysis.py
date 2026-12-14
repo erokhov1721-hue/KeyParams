@@ -140,3 +140,16 @@ def test_rebar_line_shows_even_without_a_coefficient():
 
     assert _row(result, "concrete")["rebar"]["explanation"] == "Коэффициент не указан у «Тушино» и «СБ6»."
     assert _row(result, "roof")["rebar"] is None
+
+
+def test_difference_cells_carry_hints_with_the_rows_own_numbers():
+    obj = _side("Тушино", 1000.0, {"roof": 200_000.0}, {"roof": 200.0})
+    base = _side("СБ6", 2000.0, {"roof": 160_000.0}, {"roof": 200.0})
+
+    result = pair_analysis.build(obj, base)
+    tips = _row(result, "roof")["tips"]
+
+    assert "200 − 80 = +120 ₽/м²" in tips["total"]
+    assert "(0,20 − 0,10) м² × 800 ₽ = +80 ₽/м²" in tips["volume"]
+    assert "0,20 м² × (1 000 ₽ − 800 ₽) = +40 ₽/м²" in tips["price"]
+    assert "сумма столбца «Проект»" in result["totals"][0]["tips"]["volume"]

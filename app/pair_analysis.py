@@ -188,6 +188,48 @@ def _rebar(obj, base):
     }
 
 
+def _tips(key, a, b, diff, volume_effect, price_effect, names):
+    """Подсказки к трём клеткам разницы: что это за цифра и как получена,
+    на числах этой строки."""
+    obj_name, base_name = names
+    if diff is None:
+        total = "Разница ₽/м² — посчитать нельзя: нет ₽/м² у одного из объектов."
+    else:
+        total = (
+            f"Насколько ₽/м² «{obj_name}» больше или меньше, чем у «{base_name}»: "
+            f"{a['per_sqm_display']} − {b['per_sqm_display']} = {_signed(diff)}. "
+            "«Проект» + «Цена» + не разложенное = эта цифра."
+        )
+    unit, scale, _noun = UNITS.get(key, ("", 1, ""))
+    if volume_effect is None:
+        volume = "За счёт проекта — не посчитано: объёма для разложения нет (см. пояснение)."
+        price = "За счёт цены — не посчитано: объёма для разложения нет (см. пояснение)."
+    elif key in WHOLE_AREA_KEYS:
+        volume = "За счёт проекта — 0: этот вид работ считается на всю площадь здания."
+        price = f"За счёт цены — вся разница в цене за м² здания: {_signed(price_effect)}."
+    elif scale == 1:
+        volume = (
+            "За счёт проекта — часть разницы от другого объёма на м² здания при "
+            f"цене базы: ({_ratio(a['coef'])} − {_ratio(b['coef'])}) {unit} × "
+            f"{_money(b['unit_price'])} = {_signed(volume_effect)}."
+        )
+        price = (
+            "За счёт цены — часть разницы от другой цены за единицу при объёме "
+            f"объекта: {_ratio(a['coef'])} {unit} × ({_money(a['unit_price'])} − "
+            f"{_money(b['unit_price'])}) = {_signed(price_effect)}."
+        )
+    else:
+        volume = (
+            "За счёт проекта — часть разницы оттого, что на м² здания приходится "
+            f"другое количество ({unit}), при цене базы: {_signed(volume_effect)}."
+        )
+        price = (
+            f"За счёт цены — часть разницы от другой цены за {unit} при объёме "
+            f"объекта: {_signed(price_effect)}."
+        )
+    return {"total": total, "volume": volume, "price": price}
+
+
 def _sum(values):
     values = [value for value in values if value is not None]
     return sum(values) if values else None
@@ -214,6 +256,15 @@ def _total(label, rows, obj, base, keep):
         "diff_display": _signed(diff),
         "volume_display": _signed(volume),
         "price_display": _signed(price),
+        "tips": {
+            "total": (
+                f"Разница итоговых ₽/м² по этим видам работ: {_number(per_a)} − "
+                f"{_number(per_b)} = {_signed(diff)}."
+                if diff is not None else "Разница — посчитать нельзя: нет площади у одного из объектов."
+            ),
+            "volume": "За счёт проекта — сумма столбца «Проект» по видам работ выше.",
+            "price": "За счёт цены — сумма столбца «Цена» по видам работ выше.",
+        },
         "rest_display": _signed(rest),
     }
 
@@ -238,6 +289,7 @@ def build(obj, base, work_key=None):
         if a["per_sqm"] is not None and b["per_sqm"] is not None:
             diff = a["per_sqm"] - b["per_sqm"]
         volume_effect, price_effect, explanation = _explain(key, obj, base, a, b, diff, names)
+        tips = _tips(key, a, b, diff, volume_effect, price_effect, names)
         unit, scale, _noun = UNITS.get(key, ("", 1, ""))
         rows.append({
             "key": key,
@@ -257,6 +309,7 @@ def build(obj, base, work_key=None):
             "price_display": _signed(price_effect),
             "dearer": diff is not None and diff > 0,
             "rebar": _rebar(obj, base) if key == "concrete" else None,
+            "tips": tips,
         })
 
     if work_key:

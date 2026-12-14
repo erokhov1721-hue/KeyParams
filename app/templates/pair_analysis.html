@@ -196,9 +196,9 @@
           </td>
           <td class="sections-value col-per-sqm pair-hover" data-pair="row-{{ row_index }}-price"><span class="sections-number">{{ side.unit_price_display }}</span></td>
           {% endfor %}
-          <td class="sections-value col-total-cost pair-split{{ ' is-worse' if row.dearer }}"><span class="sections-number">{{ row.diff_display }}</span></td>
-          <td class="sections-value"><span class="sections-number">{{ row.volume_display }}</span></td>
-          <td class="sections-value"><span class="sections-number">{{ row.price_display }}</span></td>
+          <td class="sections-value col-total-cost pair-split{{ ' is-worse' if row.dearer }}"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.total }}">{{ row.diff_display }}</span></td>
+          <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.volume }}">{{ row.volume_display }}</span></td>
+          <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.price }}">{{ row.price_display }}</span></td>
           <td class="pair-analysis-explain pair-split">{{ row.explanation }}</td>
         </tr>
         {% if row.rebar %}
@@ -225,9 +225,9 @@
           <td class="sections-value"></td>
           <td class="sections-value"></td>
           {% endfor %}
-          <td class="sections-value pair-split"><span class="sections-number">{{ total.diff_display }}</span></td>
-          <td class="sections-value"><span class="sections-number">{{ total.volume_display }}</span></td>
-          <td class="sections-value"><span class="sections-number">{{ total.price_display }}</span></td>
+          <td class="sections-value pair-split"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ total.tips.total }}">{{ total.diff_display }}</span></td>
+          <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ total.tips.volume }}">{{ total.volume_display }}</span></td>
+          <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ total.tips.price }}">{{ total.price_display }}</span></td>
           <td class="pair-analysis-explain pair-split">Не разложено: {{ total.rest_display }}</td>
         </tr>
         {% endfor %}
