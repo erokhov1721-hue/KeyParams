@@ -177,19 +177,18 @@
             <span class="sections-label" title="{{ row.label }}">{{ row.label }}</span>
             {% if row.coef_unit %}<span class="avg-count-note">объём — {{ row.coef_unit }}</span>{% endif %}
           </td>
-          {% for side, other, other_name in ((row.object, row.base, b.name), (row.base, row.object, o.name)) %}
+          {# Наведение на любую из трёх клеток объекта подсвечивает все шесть
+             клеток строки — его и второго объекта. #}
+          {% for side in (row.object, row.base) %}
           <td class="sections-value pair-hover{{ ' pair-split' if loop.index0 == 1 }}" data-pair="row-{{ row_index }}">
-            <span class="pair-hover-target" tabindex="0"
-                  data-tooltip="«{{ other_name }}»: {{ other.per_sqm_display }} ₽/м² · {{ other.cost_display }}. Разница «{{ o.name }}» − «{{ b.name }}»: {{ row.diff_display }}">
-              <span class="sections-number">{{ side.per_sqm_display }}</span>
-              <span class="avg-count-note">{{ side.cost_display }}</span>
-            </span>
+            <span class="sections-number">{{ side.per_sqm_display }}</span>
+            <span class="avg-count-note">{{ side.cost_display }}</span>
           </td>
-          <td class="sections-value col-per-sqm">
+          <td class="sections-value col-per-sqm pair-hover" data-pair="row-{{ row_index }}">
             <span class="sections-number">{{ side.coef_display }}</span>
             {% if side.qty %}<span class="avg-count-note">{{ side.qty_display }}</span>{% endif %}
           </td>
-          <td class="sections-value col-per-sqm"><span class="sections-number">{{ side.unit_price_display }}</span></td>
+          <td class="sections-value col-per-sqm pair-hover" data-pair="row-{{ row_index }}"><span class="sections-number">{{ side.unit_price_display }}</span></td>
           {% endfor %}
           <td class="sections-value col-total-cost pair-split{{ ' is-worse' if row.dearer }}"><span class="sections-number">{{ row.diff_display }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ row.volume_display }}</span></td>
@@ -203,15 +202,13 @@
         {% set total_index = loop.index %}
         <tr>
           <td class="sections-label-col">{{ total.label }}</td>
-          {% for side, other, other_name in ((total.object, total.base, b.name), (total.base, total.object, o.name)) %}
+          {% for side in (total.object, total.base) %}
           <td class="sections-value pair-hover{{ ' pair-split' if loop.index0 == 1 }}" data-pair="total-{{ total_index }}">
-            <span class="pair-hover-target" tabindex="0"
-                  data-tooltip="«{{ other_name }}»: {{ other.per_sqm_display }} ₽/м² · {{ other.cost_display }}. Разница «{{ o.name }}» − «{{ b.name }}»: {{ total.diff_display }}">
-              <span class="sections-number">{{ side.per_sqm_display }}</span>
-              <span class="avg-count-note">{{ side.cost_display }}</span>
-            </span>
+            <span class="sections-number">{{ side.per_sqm_display }}</span>
+            <span class="avg-count-note">{{ side.cost_display }}</span>
           </td>
-          <td class="sections-value"></td><td class="sections-value"></td>
+          <td class="sections-value pair-hover" data-pair="total-{{ total_index }}"></td>
+          <td class="sections-value pair-hover" data-pair="total-{{ total_index }}"></td>
           {% endfor %}
           <td class="sections-value pair-split"><span class="sections-number">{{ total.diff_display }}</span></td>
           <td class="sections-value"><span class="sections-number">{{ total.volume_display }}</span></td>
@@ -233,7 +230,8 @@
 
 <script>
   (function () {
-    // Наведение на ₽/м² одного объекта подсвечивает ту же клетку второго.
+    // Наведение на клетку объекта подсвечивает три его клетки в строке и
+    // три клетки второго объекта.
     document.querySelectorAll('.pair-hover').forEach(function (cell) {
       var partners = document.querySelectorAll('.pair-hover[data-pair="' + cell.dataset.pair + '"]');
       function mark(on) {
@@ -241,8 +239,6 @@
       }
       cell.addEventListener('mouseenter', function () { mark(true); });
       cell.addEventListener('mouseleave', function () { mark(false); });
-      cell.addEventListener('focusin', function () { mark(true); });
-      cell.addEventListener('focusout', function () { mark(false); });
     });
   })();
 
