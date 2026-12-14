@@ -1417,6 +1417,12 @@ select option {
   color: var(--amber);
 }
 
+/* «С отделкой» — признак из сметы (SHELL & CORE, MR Base, MR Ready). */
+.badge-finishing {
+  background: var(--blue-dim);
+  color: var(--blue);
+}
+
 .badge-ocr {
   background: var(--blue-dim);
   color: var(--blue);

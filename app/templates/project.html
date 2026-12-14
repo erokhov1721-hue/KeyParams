@@ -12,6 +12,9 @@
       {% if passport.completed %}
       <span class="badge badge-success" title="Проект завершён">Завершён</span>
       {% endif %}
+      {% if with_finishing %}
+      <span class="badge badge-finishing" title="В смете есть суммы в SHELL &amp; CORE, MR Base или MR Ready">С отделкой</span>
+      {% endif %}
     </h1>
     <p class="page-sub">
       Синий — распознано с картинки, стоит проверить.

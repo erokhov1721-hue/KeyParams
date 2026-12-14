@@ -26,19 +26,26 @@ GROUPS = [
     ("class", "building_class", "Класс объекта", "alpha"),
     ("year", "year_signed", "Год подписания договора", "desc"),
     ("completed", "completed", "Статус", "yesno"),
+    # Не поле паспорта, а признак из сметы — его дописывает в паспорта
+    # ``finishing.mark`` перед отбором.
+    ("finishing", "with_finishing", "Отделка", "yesno"),
 ]
 
 GROUP_KEYS = [key for key, _, _, _ in GROUPS]
 
-# «completed» — булево поле, а не текст: его варианты фильтра не «то, что
-# записано в паспорте», а фиксированные подписи, тех же двух, что и значок на
-# странице проекта.
-_COMPLETED_LABELS = {"yes": "Завершён", "no": "В работе"}
+# «completed» и «with_finishing» — булевы поля, а не текст: их варианты
+# фильтра не «то, что записано в паспорте», а фиксированные подписи, те же,
+# что и значки на странице проекта.
+_BOOL_LABELS = {
+    "completed": {"yes": "Завершён", "no": "В работе"},
+    "finishing": {"yes": "С отделкой", "no": "Без отделки"},
+}
+_BOOL_FIELDS = {"completed", "with_finishing"}
 
 
 def _value(passport, field):
     """Значение поля в том виде, в каком оно попадёт в фильтр."""
-    if field == "completed":
+    if field in _BOOL_FIELDS:
         return "yes" if passport.get(field) else "no"
     raw = passport.get(field)
     text = str(raw).strip() if raw is not None else ""
@@ -59,8 +66,8 @@ def display_label(key, value):
     значение."""
     if value == NOT_SET:
         return NOT_SET_LABEL
-    if key == "completed":
-        return _COMPLETED_LABELS.get(value, value)
+    if key in _BOOL_LABELS:
+        return _BOOL_LABELS[key].get(value, value)
     return value
 
 

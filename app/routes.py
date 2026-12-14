@@ -14,7 +14,7 @@ from flask import (
 
 from . import (
     auth, chart_render, comparison, corrections, cost_increase, estimate, estimate_sections,
-    excel_report,
+    excel_report, finishing,
     extractors, history_check, investor_summary, kp_analysis, master_import, pair_analysis,
     pair_excel, passport as passport_module, pdf_export, pdf_reader, predicted_increase, project_filter, storage, upload_guard, upload_log,
     workbook_cache,
@@ -202,7 +202,7 @@ def _project_list_context(root):
     ровно одинаково и не мог разойтись.
     """
     slugs = storage.list_project_slugs(root)
-    passports = {slug: _safe_passport(root, slug) for slug in slugs}
+    passports = finishing.mark(root, {slug: _safe_passport(root, slug) for slug in slugs})
     filters = project_filter.build(passports, request.args)
     return {
         "slugs": filters["slugs"],
@@ -638,7 +638,7 @@ def _investor_summary_table(root, slugs, work_key=None, inflation=None):
                     key: Decimal(str(value)) * multiplier
                     for key, value in estimate_totals[slug].items()
                 }
-    return investor_summary.build_table(
+    table = investor_summary.build_table(
         slugs,
         {slug: passports[slug].get("project_name") or slug for slug in slugs},
         estimate_totals,
@@ -651,6 +651,10 @@ def _investor_summary_table(root, slugs, work_key=None, inflation=None):
         work_key=work_key,
         notes_by_slug=notes,
     )
+    # Отметка «С отделкой» у строки — как «Завершён».
+    for row in table["rows"]:
+        row["with_finishing"] = finishing.has_finishing(root, row["slug"])
+    return table
 
 
 def _pair_analysis_adjustments():
@@ -720,7 +724,7 @@ def _pair_analysis_result():
     обеих выгрузок, чтобы цифры в них не расходились."""
     root = _projects_root()
     slugs = storage.list_project_slugs(root)
-    passports = {slug: _safe_passport(root, slug) for slug in slugs}
+    passports = finishing.mark(root, {slug: _safe_passport(root, slug) for slug in slugs})
     names = {slug: passports[slug].get("project_name") or slug for slug in slugs}
     # Тот же фильтр по генподрядчику, классу, году и статусу, что у «Сводки
     # по удорожанию»: сужает оба списка объектов.
@@ -1057,7 +1061,7 @@ def _investor_summary_filters(root, slugs):
     проектов, — для сводки по удорожанию и её PDF. Отбор на сервере, а не в
     браузере: так строка «Итого» считается по отобранным объектам, а не по
     всем сразу."""
-    passports = {slug: _safe_passport(root, slug) for slug in slugs}
+    passports = finishing.mark(root, {slug: _safe_passport(root, slug) for slug in slugs})
     return project_filter.build(passports, request.args)
 
 
@@ -1990,6 +1994,7 @@ def project_page(slug):
         "project.html",
         slug=slug,
         passport=data,
+        with_finishing=finishing.has_finishing(root, slug),
         fields=passport_module.PASSPORT_FIELDS,
         field_labels=passport_module.FIELD_LABELS,
         ocr_fields=data.get("ocr_fields", []),

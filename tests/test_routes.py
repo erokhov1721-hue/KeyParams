@@ -5748,3 +5748,87 @@ def test_pair_analysis_shows_the_rebar_coefficient_under_concrete(tmp_path):
     ws = openpyxl.load_workbook(io.BytesIO(xlsx.data)).active
     texts = [str(cell.value) for row in ws.iter_rows() for cell in row if cell.value is not None]
     assert "Коэффициент арматуры (средний), кг/м³" in texts
+
+
+# --- «С отделкой» -----------------------------------------------------------
+
+def _finishing_row(label, amount):
+    return {"number": "15", "label": label,
+            "values": {"Объем": None, "ДГП": amount, "ИТОГО ДС": None, "Предполагаемое ДС": None}}
+
+
+_ROOF_ONLY = {"number": "9", "label": "Кровли",
+              "values": {"Объем": 100.0, "ДГП": 100_000.0, "ИТОГО ДС": None, "Предполагаемое ДС": None}}
+
+
+def test_with_finishing_follows_the_estimates_mr_lines(tmp_path):
+    from app import finishing
+
+    create_app(tmp_path)
+    finished = _apply_master_import_with_rows(
+        tmp_path, "СОтделкой", [_ROOF_ONLY, _finishing_row("MR Base", 5_000_000.0)])
+    zero = _apply_master_import_with_rows(
+        tmp_path, "НульОтделки", [_ROOF_ONLY, _finishing_row("MR Ready", 0.0)])
+    bare = _apply_master_import_with_rows(tmp_path, "БезОтделки", [_ROOF_ONLY])
+
+    assert finishing.has_finishing(tmp_path, finished) is True
+    assert finishing.has_finishing(tmp_path, zero) is False
+    assert finishing.has_finishing(tmp_path, bare) is False
+    # Второй раз — из памяти, ответ тот же.
+    assert finishing.has_finishing(tmp_path, finished) is True
+
+
+def test_with_finishing_is_recounted_after_a_new_import(tmp_path):
+    import os
+    from app import finishing, storage
+
+    create_app(tmp_path)
+    slug = _apply_master_import_with_rows(tmp_path, "Объект", [_ROOF_ONLY])
+    assert finishing.has_finishing(tmp_path, slug) is False
+
+    _apply_master_import_with_rows(
+        tmp_path, "Объект", [_ROOF_ONLY, _finishing_row("SHELL & CORE", 1_000_000.0)])
+    path = storage.master_import_path(tmp_path, slug)
+    later = path.stat().st_mtime_ns + 10_000_000
+    os.utime(path, ns=(later, later))
+
+    assert finishing.has_finishing(tmp_path, slug) is True
+
+
+def test_project_page_and_investor_summary_mark_with_finishing(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    finished = _apply_master_import_with_rows(
+        tmp_path, "СОтделкой", [_ROOF_ONLY, _finishing_row("MR Base", 5_000_000.0)])
+    bare = _apply_master_import_with_rows(tmp_path, "БезОтделки", [_ROOF_ONLY])
+
+    page = client.get(f"/projects/{finished}").get_data(as_text=True)
+    other = client.get(f"/projects/{bare}").get_data(as_text=True)
+    summary = client.get("/investors").get_data(as_text=True)
+    row = summary[summary.index(f'data-slug="{finished}"'):]
+    row = row[:row.index("</tr>")]
+    bare_row = summary[summary.index(f'data-slug="{bare}"'):]
+    bare_row = bare_row[:bare_row.index("</tr>")]
+
+    assert ">С отделкой</span>" in page
+    assert ">С отделкой</span>" not in other
+    assert ">С отделкой</span>" in row
+    assert ">С отделкой</span>" not in bare_row
+
+
+def test_every_filter_has_with_finishing(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    finished = _apply_master_import_with_rows(
+        tmp_path, "СОтделкой", [_ROOF_ONLY, _finishing_row("MR Base", 5_000_000.0)])
+    bare = _apply_master_import_with_rows(tmp_path, "БезОтделки", [_ROOF_ONLY])
+
+    for url in ("/", "/investors", "/compare/pair"):
+        body = client.get(url + "?finishing=yes").get_data(as_text=True)
+        assert 'name="finishing" value="yes"' in body, url
+        assert "С отделкой" in body, url
+
+    pair = client.get("/compare/pair?finishing=yes").get_data(as_text=True)
+    picker = pair[pair.index('id="pair-obj"'):pair.index('id="pair-base"')]
+    assert f'value="{finished}"' in picker
+    assert f'value="{bare}"' not in picker
