@@ -697,8 +697,6 @@ def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
         "year": passport.get("year_signed"),
         "building_class": passport.get("building_class"),
         "rebar": passport.get(passport_module.REBAR_COEFFICIENT_FIELD),
-        # Та же формула, что на странице проекта и в «Сравнить объекты».
-        "facade_coef": passport_module.facade_coefficient(passport, facade_area),
     }
 
 

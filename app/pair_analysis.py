@@ -155,24 +155,23 @@ def _explain(key, obj, base, a, b, diff, names):
         f"Цена за {unit}: {_money(a['unit_price'])} против {_money(b['unit_price'])}"
         f"{f' ({price_pct})' if price_pct else ''} → {_signed(price_effect)}."
     )
+    if key in EXPLANATION_TAILS:
+        text = f"{text} {EXPLANATION_TAILS[key]}"
     return volume_effect, price_effect, text
 
 
+# Что добавить к разложенному пояснению вида работ.
+EXPLANATION_TAILS = {
+    "facade": "Чем больше фасада на м² здания, тем дороже фасад в пересчёте на м².",
+}
+
+
 REBAR_LABEL = "Коэффициент арматуры (средний), кг/м³"
-FACADE_LABEL = "Коэффициент фасада за общую площадь по СП, м²(фас)/м²"
-
-
-def _signed_ratio(value):
-    if value is None:
-        return DASH
-    text = f"{abs(value):.2f}".replace(".", ",")
-    if text == "0,00":
-        return text
-    return ("+" if value > 0 else "−") + text
 
 
 # Показатель, который стоит строкой под видом работ: у «Монолит + МК» —
-# арматура на 1 м³ бетона, у «Фасада» — площадь фасада на 1 м² общей площади.
+# арматура на 1 м³ бетона. (Коэффициент фасада отдельной строкой не нужен:
+# это и есть «Объём на м²» строки «Фасад».)
 # (поле стороны, подпись, как писать число, как писать разницу, начало
 # пояснения, хвост пояснения)
 EXTRA_LINES = {
@@ -180,13 +179,6 @@ EXTRA_LINES = {
         "rebar", REBAR_LABEL, _number, lambda diff: _signed(diff, "кг/м³"),
         lambda a, b: f"Арматуры на 1 м³ бетона: {_number(a)} против {_number(b)} кг/м³",
         "Входит в цену м³ бетона выше.",
-    ),
-    "facade": (
-        "facade_coef", FACADE_LABEL, _ratio, _signed_ratio,
-        lambda a, b: (
-            f"Фасада на 1 м² общей площади здания: {_ratio(a)} против {_ratio(b)} м²"
-        ),
-        "Чем больше фасада на м² здания, тем дороже фасад в пересчёте на м².",
     ),
 }
 

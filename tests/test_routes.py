@@ -5667,7 +5667,7 @@ def test_pair_analysis_by_several_kinds_of_work(tmp_path):
     assert pdf.data.startswith(b"%PDF")
 
 
-def test_pair_analysis_shows_the_facade_coefficient_under_facade(tmp_path):
+def test_pair_analysis_facade_has_no_duplicate_coefficient_line(tmp_path):
     import io
     import openpyxl
     from app import passport as passport_module, storage
@@ -5689,12 +5689,15 @@ def test_pair_analysis_shows_the_facade_coefficient_under_facade(tmp_path):
     pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}")
     xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}")
 
-    assert "Коэффициент фасада за общую площадь по СП, м²(фас)/м²" in body
+    phrase = "Чем больше фасада на м² здания, тем дороже фасад в пересчёте на м²."
+    assert "Коэффициент фасада за общую площадь" not in body
     assert "0,61 против 0,55" in body
+    assert phrase in body
     assert pdf.data.startswith(b"%PDF")
     ws = openpyxl.load_workbook(io.BytesIO(xlsx.data)).active
     texts = [str(cell.value) for row in ws.iter_rows() for cell in row if cell.value is not None]
-    assert "Коэффициент фасада за общую площадь по СП, м²(фас)/м²" in texts
+    assert not any("Коэффициент фасада" in text for text in texts)
+    assert any(phrase in text for text in texts)
 
 
 def test_pair_analysis_shows_the_rebar_coefficient_under_concrete(tmp_path):
