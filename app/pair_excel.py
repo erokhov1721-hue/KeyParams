@@ -100,6 +100,18 @@ def build_workbook(result, conditions) -> bytes:
             col += 1
         _put(ws, row_index, explain_col, row["explanation"], wrap=True)
         row_index += 1
+        rebar = row.get("rebar")
+        if rebar:
+            _put(ws, row_index, 1, rebar["label"], wrap=True)
+            # Коэффициент — под «объёмом на м²» каждого объекта, разница —
+            # под «Всего» разницы.
+            for col in range(2, explain_col):
+                _put(ws, row_index, col, None)
+            _put(ws, row_index, 2 + 3, rebar["object"], NUMBER)
+            _put(ws, row_index, 2 + 5 + 3, rebar["base"], NUMBER)
+            _put(ws, row_index, 2 + 10, rebar["diff"], NUMBER)
+            _put(ws, row_index, explain_col, rebar["explanation"], wrap=True)
+            row_index += 1
 
     for total in result["totals"]:
         _put(ws, row_index, 1, total["label"], bold=True, fill="E8EEF0")

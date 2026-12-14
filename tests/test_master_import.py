@@ -1290,3 +1290,46 @@ def test_quantities_from_cost_table_read_each_kind_of_works_own_объем():
     assert quantities["concrete"] == 48526.71
     assert quantities["roof"] == 10264.5
     assert "landscaping" not in quantities
+
+
+def test_rebar_coefficient_is_read_from_its_labelled_row(tmp_path):
+    # «Коэфицент арматуры (средний)» стоит ниже таблицы стоимостей, на
+    # разных строках в разных файлах; значение — в столбце сразу за началом
+    # блока объекта.
+    row = master_import.FIRST_COST_ROW
+    wb = _portfolio_workbook(
+        [(row, "5", "Ж/Б конструкции")],
+        [
+            ("Первый", {master_import.ROW_TOTAL_AREA: 100.0}, ["Объем", "ДГП"], {row: [1, 200.0]}),
+            ("Второй", {master_import.ROW_TOTAL_AREA: 100.0}, ["Объем", "ДГП"], {row: [1, 300.0]}),
+        ],
+    )
+    ws = wb.active
+    rebar_row = row + 20
+    ws.cell(row=rebar_row, column=master_import.LABEL_COLUMN, value="Коэфицент арматуры (средний)")
+    first_start = master_import.LABEL_COLUMN + 2
+    ws.cell(row=rebar_row, column=first_start + 1, value=165.41)
+
+    first, second = master_import.parse_workbook(_save_and_reload(wb, tmp_path))
+
+    assert first["passport"]["rebar_coefficient_avg"] == 165.41
+    assert "rebar_coefficient_avg" not in second["passport"]
+
+
+def test_rebar_coefficient_does_not_overwrite_a_hand_typed_one(tmp_path):
+    from app import passport as passport_module
+
+    slug = storage.create_project(tmp_path, "BELL")
+    path = storage.passport_path(tmp_path, slug)
+    data = passport_module.build_passport("BELL")
+    data["rebar_coefficient_avg"] = 195.0
+    passport_module.save_passport(data, path)
+    parsed = [{
+        "raw_name": "BELL", "name_candidates": ["BELL"],
+        "passport": {"rebar_coefficient_avg": 150.0},
+        "cost_table": {"columns": [], "rows": []},
+    }]
+
+    master_import.apply_import(tmp_path, parsed)
+
+    assert passport_module.load_passport(path)["rebar_coefficient_avg"] == 195.0

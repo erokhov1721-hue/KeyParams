@@ -5008,3 +5008,9 @@ tbody .label-area.is-empty {
 .pair-analysis-works-head th.pair-analysis-explain-sub {
   background: color-mix(in srgb, var(--text-600) 14%, transparent);
 }
+
+/* «Коэффициент арматуры» — строка-уточнение под «Монолит + МК». */
+.pair-analysis-subrow .sections-label-col .sections-label {
+  padding-left: 12px;
+  font-weight: 500;
+}

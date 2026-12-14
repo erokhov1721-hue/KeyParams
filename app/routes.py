@@ -694,6 +694,7 @@ def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
         "contractor": passport.get("general_contractor"),
         "year": passport.get("year_signed"),
         "building_class": passport.get("building_class"),
+        "rebar": passport.get(passport_module.REBAR_COEFFICIENT_FIELD),
     }
 
 

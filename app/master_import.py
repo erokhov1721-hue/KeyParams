@@ -96,6 +96,9 @@ VOLUME_COLUMN_KEY = "Объем"
 # never overwrite a value the project already has.
 CONTRACT_FIELDS_FILLED_ONLY_IF_EMPTY = {
     "smr_term", "advance_payment", "performance_bond_pct", "bank_guarantee", "vat",
+    # Коэффициент арматуры у объекта бывает вписан вручную на его странице —
+    # там поле и заведено для уточнения; сводный файл его не перебивает.
+    "rebar_coefficient_avg",
 }
 
 # The photo embedded just below a project's name (row 4) anchors at that
@@ -189,8 +192,22 @@ def extract_year(value):
     return match.group(0) if match else None
 
 
+REBAR_LABEL = "арматур"
+
+
+def _rebar_row(grid):
+    """Строка «Коэфицент арматуры (средний)» — под таблицей стоимостей, в
+    разных файлах на разной высоте, поэтому ищется по подписи в столбце
+    названий, а не по номеру. None, если такой строки нет."""
+    for index in range(len(grid)):
+        label = _cell(grid, index + 1, LABEL_COLUMN)
+        if isinstance(label, str) and label.lower().startswith("коэф") and REBAR_LABEL in label.lower():
+            return index + 1
+    return None
+
+
 def _parse_passport(grid, col):
-    return {
+    passport = {
         "year_signed": extract_year(_cell(grid, ROW_YEAR_SIGNED, col)),
         "building_class": normalize_building_class(_cell(grid, ROW_BUILDING_CLASS, col)),
         "general_contractor": _clean_text(_cell(grid, ROW_GENERAL_CONTRACTOR, col)),
@@ -198,6 +215,15 @@ def _parse_passport(grid, col):
         "aboveground_area_sqm": _cell(grid, ROW_ABOVEGROUND_AREA, col),
         "total_area_sqm": _cell(grid, ROW_TOTAL_AREA, col),
     }
+    # Коэффициент арматуры, кг/м³ — в столбце сразу за началом блока объекта
+    # (там же, где у строк таблицы стоимость, а не объём). Только свой:
+    # у объекта, где ячейка пуста, поля нет вовсе.
+    rebar_row = _rebar_row(grid)
+    if rebar_row is not None:
+        value = _cell(grid, rebar_row, col + 1)
+        if _is_number(value) and value > 0:
+            passport["rebar_coefficient_avg"] = float(value)
+    return passport
 
 
 def _is_number(value):

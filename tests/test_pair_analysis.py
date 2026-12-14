@@ -118,3 +118,25 @@ def test_one_kind_of_work_narrows_the_table_and_the_summary():
     assert len(result["totals"]) == 1
     assert result["totals"][0]["diff_per_sqm"] == pytest.approx(100.0)
     assert result["summary"].startswith("«Тушино» дороже «СБ6» на 100 ₽/м²")
+
+
+def test_concrete_carries_the_rebar_coefficient_line():
+    obj = _side("Тушино", 1000.0, {"concrete": 600_000.0}, {"concrete": 10.0})
+    base = _side("СБ6", 1000.0, {"concrete": 500_000.0}, {"concrete": 10.0})
+    obj["rebar"], base["rebar"] = 185.0, 163.0
+
+    row = _row(pair_analysis.build(obj, base), "concrete")
+
+    assert row["rebar"]["object_display"] == "185"
+    assert row["rebar"]["diff_display"] == "+22 кг/м³"
+    assert "185 против 163 кг/м³ (+13 %)" in row["rebar"]["explanation"]
+
+
+def test_rebar_line_shows_even_without_a_coefficient():
+    obj = _side("Тушино", 1000.0, {"concrete": 600_000.0, "roof": 1.0})
+    base = _side("СБ6", 1000.0, {"concrete": 500_000.0})
+
+    result = pair_analysis.build(obj, base)
+
+    assert _row(result, "concrete")["rebar"]["explanation"] == "Коэффициент не указан у «Тушино» и «СБ6»."
+    assert _row(result, "roof")["rebar"] is None

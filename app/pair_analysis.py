@@ -158,6 +158,36 @@ def _explain(key, obj, base, a, b, diff, names):
     return volume_effect, price_effect, text
 
 
+REBAR_LABEL = "Коэффициент арматуры (средний), кг/м³"
+
+
+def _rebar(obj, base):
+    """Строка под «Монолит + МК»: сколько арматуры на 1 м³ бетона у обоих
+    объектов. Показывается всегда, когда есть бетон, — и прочерком, если
+    коэффициент не указан."""
+    a, b = obj.get("rebar"), base.get("rebar")
+    diff = a - b if a is not None and b is not None else None
+    if diff is None:
+        missing = [side["name"] for side, value in ((obj, a), (base, b)) if value is None]
+        explanation = "Коэффициент не указан у «" + "» и «".join(missing) + "»."
+    else:
+        pct = _percent(a, b)
+        explanation = (
+            f"Арматуры на 1 м³ бетона: {_number(a)} против {_number(b)} кг/м³"
+            f"{f' ({pct})' if pct else ''}. Входит в цену м³ бетона выше."
+        )
+    return {
+        "label": REBAR_LABEL,
+        "object": a,
+        "base": b,
+        "object_display": _number(a),
+        "base_display": _number(b),
+        "diff": diff,
+        "diff_display": _signed(diff, "кг/м³"),
+        "explanation": explanation,
+    }
+
+
 def _sum(values):
     values = [value for value in values if value is not None]
     return sum(values) if values else None
@@ -226,6 +256,7 @@ def build(obj, base, work_key=None):
             "volume_display": _signed(volume_effect),
             "price_display": _signed(price_effect),
             "dearer": diff is not None and diff > 0,
+            "rebar": _rebar(obj, base) if key == "concrete" else None,
         })
 
     if work_key:

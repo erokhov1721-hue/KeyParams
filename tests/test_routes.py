@@ -5611,3 +5611,33 @@ def test_pair_analysis_by_one_kind_of_work(tmp_path):
     assert "Считается на всю площадь здания" not in body   # инженерные системы ушли
     assert "Итого: Кровли" in body
     assert xlsx.status_code == 200
+
+
+def test_pair_analysis_shows_the_rebar_coefficient_under_concrete(tmp_path):
+    import io
+    import openpyxl
+    from app import passport as passport_module, storage
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    concrete = [{"number": "5", "label": "Ж/Б конструкции",
+                 "values": {"Объем": 500.0, "ДГП": 30_000_000.0, "ИТОГО ДС": None,
+                            "Предполагаемое ДС": None}}]
+    a = _apply_master_import_with_rows(tmp_path, "БетонА", concrete, total_area_sqm=1000.0)
+    b = _apply_master_import_with_rows(tmp_path, "БетонБ", concrete, total_area_sqm=1000.0)
+    for slug, value in ((a, 185.0), (b, 163.0)):
+        path = storage.passport_path(tmp_path, slug)
+        data = passport_module.load_passport(path)
+        data["rebar_coefficient_avg"] = value
+        passport_module.save_passport(data, path)
+
+    body = client.get(f"/compare/pair?obj={a}&base={b}&work=concrete").get_data(as_text=True)
+    pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}")
+    xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}")
+
+    assert "Коэффициент арматуры (средний), кг/м³" in body
+    assert "+22 кг/м³" in body
+    assert pdf.data.startswith(b"%PDF")
+    ws = openpyxl.load_workbook(io.BytesIO(xlsx.data)).active
+    texts = [str(cell.value) for row in ws.iter_rows() for cell in row if cell.value is not None]
+    assert "Коэффициент арматуры (средний), кг/м³" in texts
