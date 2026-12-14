@@ -700,6 +700,10 @@ def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
     }
 
 
+# Параметры расчёта страницы «Сравнение двух объектов» в адресе.
+_PAIR_CALC_KEYS = {"set", "vat_mode", "vat", "inflation_on", "inflation", "to_year", "increase_on"}
+
+
 def _pair_board_side(passport):
     """Площадь, генподрядчик, год и класс объекта — для табло над таблицей."""
     area = passport.get("total_area_sqm")
@@ -779,9 +783,18 @@ def pair_analysis_page():
     work_keep = [
         (name, value) for name, values in query.items() if name != "work" for value in values
     ]
+    calc_keep = [
+        (name, value) for name, values in query.items()
+        if name not in _PAIR_CALC_KEYS for value in values
+    ]
     return render_template(
         "pair_analysis.html", result=result, query=query, **choice,
         work_keep=work_keep,
+        # «Сбросить» в параметрах расчёта: всё, кроме самих параметров, —
+        # страница вернётся к обычным (НДС 22 %, без инфляции и удорожания).
+        calc_reset_url=url_for("main.pair_analysis_page") + (
+            "?" + urlencode(calc_keep) if calc_keep else ""
+        ),
         work_reset_url=url_for("main.pair_analysis_page") + (
             "?" + urlencode(work_keep) if work_keep else ""
         ),

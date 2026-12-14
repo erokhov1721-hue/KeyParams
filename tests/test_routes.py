@@ -5618,6 +5618,26 @@ def test_pair_analysis_inflation_year_is_not_the_filter_year(tmp_path):
     assert 'class="filter-chip"' not in body   # фильтр сам не появился
 
 
+def test_pair_analysis_calculation_settings_fold_into_a_button(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+
+    body = client.get(
+        f"/compare/pair?set=1&obj={a}&base={b}&vat_mode=custom&vat=22&increase_on=1&work=roof"
+    ).get_data(as_text=True)
+    panel = body[body.index('id="pair-calc-panel"'):]
+    from urllib.parse import quote
+
+    reset = re.search(r'href="([^"]+)">Сбросить</a>', panel).group(1)
+
+    assert "Расчёт: НДС 22 % · Удорожание" in body
+    assert "Параметры расчёта" in panel
+    # «Сбросить» убирает только параметры расчёта: объекты и вид работ — на месте.
+    assert "increase_on" not in reset and "vat_mode" not in reset
+    assert f"obj={quote(a)}" in reset and "work=roof" in reset
+
+
 def test_pair_analysis_inflation_target_year_is_read(tmp_path):
     app = create_app(tmp_path)
     client = app.test_client()

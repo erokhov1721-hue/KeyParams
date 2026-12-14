@@ -118,37 +118,24 @@
             <div class="pair-board-side-inner">
               <button type="button" class="btn btn-secondary pair-swap" id="pair-swap" form="pair-picker"
                       title="Поменять местами объект и базу">⇄</button>
-              <div class="adjust-form pair-adjust">
-                <div class="adjust-radio-group">
-                  <span class="adjust-radio-group-label">НДС</span>
-                  <label class="adjust-radio">
-                    <input type="radio" name="vat_mode" value="own" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'own' }}>
-                    <span class="adjust-radio-label">своя ставка</span>
-                  </label>
-                  <label class="adjust-radio">
-                    <input type="radio" name="vat_mode" value="net" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'net' }}>
-                    <span class="adjust-radio-label">без НДС</span>
-                  </label>
-                  <label class="adjust-radio">
-                    <input type="radio" name="vat_mode" value="custom" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'custom' }}>
-                    <span class="adjust-radio-label">единая ставка</span>
-                    <input class="adjust-input" type="text" name="vat" form="pair-picker" inputmode="decimal" value="{{ adjustments.vat_display }}">
-                    <span class="adjust-unit">%</span>
-                  </label>
-                </div>
-                <label class="adjust-toggle">
-                  <input type="checkbox" name="inflation_on" value="1" form="pair-picker" {{ 'checked' if adjustments.inflation is not none }}>
-                  <span>Смета с инфляцией</span>
-                  <input class="adjust-input" type="text" name="inflation" form="pair-picker" inputmode="decimal" value="{{ adjustments.inflation_display }}">
-                  <span class="adjust-unit">% в год к</span>
-                  <input class="adjust-input adjust-year" type="text" name="to_year" form="pair-picker" inputmode="numeric" value="{{ adjustments.target_year }}">
-                </label>
-                <label class="adjust-toggle">
-                  <input type="checkbox" name="increase_on" value="1" form="pair-picker" {{ 'checked' if use_increase }}>
-                  <span>С удорожанием (подписанным и прогнозируемым)</span>
-                </label>
-                <button type="submit" class="btn btn-secondary" form="pair-picker">Применить</button>
-              </div>
+              {# Параметры расчёта — свёрнуты в кнопку с кратким итогом;
+                 по нажатию открывается окошко (оно ниже, вне таблицы). #}
+              {% set calc_parts = [
+                'НДС ' ~ adjustments.vat_display ~ ' %' if adjustments.vat_mode == 'custom'
+                else 'без НДС' if adjustments.vat_mode == 'net' else 'НДС свой'
+              ] %}
+              {% if adjustments.inflation is not none %}{% set _ = calc_parts.append('Инфляция ' ~ adjustments.inflation_display ~ ' %') %}{% endif %}
+              {% if use_increase %}{% set _ = calc_parts.append('Удорожание') %}{% endif %}
+              {% set calc_count = (1 if adjustments.inflation is not none else 0) + (1 if use_increase else 0) %}
+              <button type="button" class="pair-calc-toggle{{ ' is-active' if calc_count }}" id="pair-calc-toggle"
+                      aria-expanded="false" aria-controls="pair-calc-panel">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/>
+                  <circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>
+                </svg>
+                <span>Расчёт: {{ calc_parts | join(' · ') }}</span>
+                {% if calc_count %}<span class="filter-count">{{ calc_count }}</span>{% endif %}
+              </button>
             </div>
           </td>
         </tr>
@@ -292,6 +279,56 @@
   {% endif %}
 </div>
 
+{# Окошко «Параметры расчёта» — вне таблицы и карточки, по тем же причинам,
+   что и список видов работ. Поля привязаны к форме выбора атрибутом form. #}
+<div class="pair-popover pair-calc-panel" id="pair-calc-panel" role="dialog"
+     aria-labelledby="pair-calc-title" hidden>
+  <div class="pair-popover-head">
+    <p class="pair-popover-title" id="pair-calc-title">Параметры расчёта</p>
+    <button type="button" class="pair-popover-close" data-close title="Закрыть">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path d="M18 6 6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+  <div class="pair-popover-body">
+    <div class="adjust-radio-group">
+      <span class="adjust-radio-group-label">НДС</span>
+      <div class="pair-calc-radios">
+        <label class="adjust-radio">
+          <input type="radio" name="vat_mode" value="own" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'own' }}>
+          <span class="adjust-radio-label">своя ставка</span>
+        </label>
+        <label class="adjust-radio">
+          <input type="radio" name="vat_mode" value="net" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'net' }}>
+          <span class="adjust-radio-label">без НДС</span>
+        </label>
+        <label class="adjust-radio">
+          <input type="radio" name="vat_mode" value="custom" form="pair-picker" {{ 'checked' if adjustments.vat_mode == 'custom' }}>
+          <span class="adjust-radio-label">единая ставка</span>
+          <input class="adjust-input" type="text" name="vat" form="pair-picker" inputmode="decimal" value="{{ adjustments.vat_display }}">
+          <span class="adjust-unit">%</span>
+        </label>
+      </div>
+    </div>
+    <label class="adjust-toggle">
+      <input type="checkbox" name="inflation_on" value="1" form="pair-picker" {{ 'checked' if adjustments.inflation is not none }}>
+      <span>Смета с инфляцией</span>
+      <input class="adjust-input" type="text" name="inflation" form="pair-picker" inputmode="decimal" value="{{ adjustments.inflation_display }}">
+      <span class="adjust-unit">% в год к</span>
+      <input class="adjust-input adjust-year" type="text" name="to_year" form="pair-picker" inputmode="numeric" value="{{ adjustments.target_year }}">
+    </label>
+    <label class="adjust-toggle">
+      <input type="checkbox" name="increase_on" value="1" form="pair-picker" {{ 'checked' if use_increase }}>
+      <span>С удорожанием (подписанным и прогнозируемым)</span>
+    </label>
+  </div>
+  <div class="pair-popover-actions">
+    <button type="submit" class="btn btn-primary" form="pair-picker">Применить</button>
+    <a class="btn pair-popover-reset" href="{{ calc_reset_url }}">Сбросить</a>
+  </div>
+</div>
+
 <script>
   (function () {
     // Наведение на клетку подсвечивает её и ту же клетку второго объекта.
@@ -305,32 +342,31 @@
     });
   })();
 
-  (function () {
-    // Значок фильтра у «Вид работ»: открывает и закрывает список галочек.
-    var toggle = document.getElementById('pair-work-toggle');
-    var panel = document.getElementById('pair-work-filter');
+  // Всплывающее окошко у кнопки: список видов работ и параметры расчёта.
+  // Переносится в корень страницы — у карточки размытие фона, и «прилипшее
+  // к экрану» окошко внутри неё отсчитывалось бы от карточки и уезжало.
+  function pairPopover(toggle, panel, list) {
     if (!toggle || !panel) return;
-    // В корень страницы: у карточки размытие фона, а внутри неё «прилипший к
-    // экрану» список отсчитывался бы от карточки и уезжал от значка.
     document.body.appendChild(panel);
     function show(on) {
       panel.hidden = !on;
       if (on) {
-        // Под значком, а если внизу экрана места мало — над ним; список
-        // галочек ужимается, чтобы кнопки всегда были видны.
+        // Под кнопкой, а если внизу экрана места мало — над ней; длинный
+        // список ужимается, чтобы кнопки окошка всегда были видны.
         var box = toggle.getBoundingClientRect();
-        var list = panel.querySelector('.pair-work-filter-list');
         var below = window.innerHeight - box.bottom - 16;
         var above = box.top - 16;
-        var room = Math.max(below, above);
-        list.style.maxHeight = '';
-        var extra = panel.offsetHeight - list.offsetHeight;
-        list.style.maxHeight = Math.max(120, Math.min(360, room - extra - 6)) + 'px';
+        if (list) {
+          list.style.maxHeight = '';
+          var extra = panel.offsetHeight - list.offsetHeight;
+          list.style.maxHeight = Math.max(120, Math.min(360, Math.max(below, above) - extra - 6)) + 'px';
+        }
         var top = below >= panel.offsetHeight + 6 || below >= above
           ? box.bottom + 6
           : box.top - panel.offsetHeight - 6;
+        var left = Math.min(box.left, window.innerWidth - panel.offsetWidth - 16);
         panel.style.top = Math.max(8, top) + 'px';
-        panel.style.left = box.left + 'px';
+        panel.style.left = Math.max(8, left) + 'px';
       }
       toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
     }
@@ -339,16 +375,27 @@
       show(panel.hidden);
     });
     panel.addEventListener('click', function (event) { event.stopPropagation(); });
+    panel.querySelectorAll('[data-close]').forEach(function (button) {
+      button.addEventListener('click', function () { show(false); });
+    });
     document.addEventListener('click', function () { show(false); });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') show(false);
     });
-    // Список привязан к месту на экране — при прокрутке он бы уехал от значка.
+    // Окошко привязано к месту на экране — при прокрутке оно бы уехало.
     window.addEventListener('scroll', function (event) {
-      if (panel.contains(event.target)) return;   // прокрутка самого списка
+      if (panel.contains(event.target)) return;   // прокрутка внутри окошка
       show(false);
     }, true);
     window.addEventListener('resize', function () { show(false); });
+  }
+
+  (function () {
+    var workPanel = document.getElementById('pair-work-filter');
+    pairPopover(document.getElementById('pair-work-toggle'), workPanel,
+                workPanel && workPanel.querySelector('.pair-work-filter-list'));
+    pairPopover(document.getElementById('pair-calc-toggle'),
+                document.getElementById('pair-calc-panel'), null);
   })();
 
   (function () {
