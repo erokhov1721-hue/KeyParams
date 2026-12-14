@@ -130,8 +130,12 @@ def _percent_in_range(text, low, high):
     return value
 
 
-def adjustments_from_args(args) -> Adjustments:
+def adjustments_from_args(args, year_key="year") -> Adjustments:
     """Read the settings off the page's own address.
+
+    ``year_key`` names the target-year field: a page that also carries the
+    «Год подписания» filter (whose key is ``year``) reads it under another
+    name, or the filter would pick up the inflation year as its own.
 
     VAT reads as one of three named modes (``vat_mode`` — see
     ``VAT_MODE_OWN``/``VAT_MODE_NET``/``VAT_MODE_CUSTOM``) rather than a
@@ -169,7 +173,7 @@ def adjustments_from_args(args) -> Adjustments:
         if inflation is None:
             inflation = DEFAULT_INFLATION
 
-    year = parse_year(args.get("year")) or default_target_year()
+    year = parse_year(args.get(year_key)) or default_target_year()
     return Adjustments(vat_rate=vat, inflation=inflation, target_year=year)
 
 

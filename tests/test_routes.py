@@ -5598,6 +5598,38 @@ def test_pair_analysis_filter_narrows_the_object_lists(tmp_path):
     assert 'id="filter-panel"' in body
 
 
+def test_pair_analysis_inflation_year_is_not_the_filter_year(tmp_path):
+    """Год, к которому приводится смета, — не фильтр «Год подписания»:
+    отправка формы не должна сама добавлять фильтр по году и выкидывать
+    выбранные объекты из списков."""
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+
+    body = client.get(
+        f"/compare/pair?set=1&obj={a}&base={b}&vat_mode=custom&vat=22"
+        f"&inflation=8&to_year=2026"
+    ).get_data(as_text=True)
+    picker = body[body.index('id="pair-obj"'):body.index('id="pair-base"')]
+
+    assert 'name="year"' not in body[:body.index('id="filter-panel"')]
+    assert 'name="to_year"' in body
+    assert f'value="{a}" selected' in picker
+    assert 'class="filter-chip"' not in body   # фильтр сам не появился
+
+
+def test_pair_analysis_inflation_target_year_is_read(tmp_path):
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+
+    body = client.get(
+        f"/compare/pair?set=1&obj={a}&base={b}&inflation_on=1&inflation=8&to_year=2030"
+    ).get_data(as_text=True)
+
+    assert 'name="to_year" inputmode="numeric" value="2030"' in body
+
+
 def test_pair_analysis_by_one_kind_of_work(tmp_path):
     app = create_app(tmp_path)
     client = app.test_client()

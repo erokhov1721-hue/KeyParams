@@ -656,9 +656,10 @@ def _investor_summary_table(root, slugs, work_key=None, inflation=None):
 def _pair_analysis_adjustments():
     """Поправки страницы «Сравнение двух объектов»: при первом заходе (в
     адресе нет ``set``) — единая ставка НДС 22 %, без инфляции; дальше — что
-    выбрано в форме."""
+    выбрано в форме. Год, к которому приводится смета, едет в адресе как
+    ``to_year``: ``year`` занят фильтром «Год подписания договора»."""
     if request.args.get("set"):
-        return comparison.adjustments_from_args(request.args)
+        return comparison.adjustments_from_args(request.args, year_key="to_year")
     return comparison.Adjustments(vat_rate=comparison.DEFAULT_VAT_RATE)
 
 

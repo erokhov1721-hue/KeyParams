@@ -86,7 +86,7 @@
       <span>Смета с инфляцией</span>
       <input class="adjust-input" type="text" name="inflation" inputmode="decimal" value="{{ adjustments.inflation_display }}">
       <span class="adjust-unit">% в год к</span>
-      <input class="adjust-input adjust-year" type="text" name="year" inputmode="numeric" value="{{ adjustments.target_year }}">
+      <input class="adjust-input adjust-year" type="text" name="to_year" inputmode="numeric" value="{{ adjustments.target_year }}">
     </label>
     <label class="adjust-toggle">
       <input type="checkbox" name="increase_on" value="1" {{ 'checked' if use_increase }}>
