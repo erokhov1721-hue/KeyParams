@@ -173,11 +173,11 @@
             <div class="label-area-row">
               <div>
                 <span class="sections-label" title="{{ row.label | upper }}">{{ row.label | upper }}</span>
-                {% if row.completed %}
-                <span class="badge badge-success" title="Проект завершён">Завершён</span>
-                {% endif %}
                 {% if row.with_finishing %}
                 <span class="badge badge-finishing" title="В смете есть суммы в SHELL &amp; CORE, MR Base или MR Ready">С отделкой</span>
+                {% endif %}
+                {% if row.completed %}
+                <span class="badge badge-success" title="Проект завершён">Завершён</span>
                 {% endif %}
                 {% if row.note %}
                 <span class="badge badge-warning" title="{{ row.note }}; в «Итого» не вошёл">Без инфляции</span>

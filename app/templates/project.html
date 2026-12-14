@@ -9,11 +9,11 @@
     <a class="back-link" href="{{ url_for('main.index') }}">&larr; Все проекты</a>
     <h1>
       {{ passport.project_name }}
-      {% if passport.completed %}
-      <span class="badge badge-success" title="Проект завершён">Завершён</span>
-      {% endif %}
       {% if with_finishing %}
       <span class="badge badge-finishing" title="В смете есть суммы в SHELL &amp; CORE, MR Base или MR Ready">С отделкой</span>
+      {% endif %}
+      {% if passport.completed %}
+      <span class="badge badge-success" title="Проект завершён">Завершён</span>
       {% endif %}
     </h1>
     <p class="page-sub">
