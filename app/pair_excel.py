@@ -101,8 +101,9 @@ def build_workbook(result, conditions) -> bytes:
             _put(ws, row_index, col, value, NUMBER)
             col += 1
         explanation = row["explanation"]
-        if row.get("materials"):
-            explanation += "\n\n" + lbm_compare.as_text(row["materials"])
+        materials = lbm_compare.as_text(row.get("materials"))
+        if materials:
+            explanation += "\n\n" + materials
         _put(ws, row_index, explain_col, explanation, wrap=True)
         row_index += 1
         extra = row.get("extra")

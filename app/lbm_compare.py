@@ -180,7 +180,18 @@ def compare(key, obj, base):
                 text += f" ({pct})"
         makers = _makers(a["makers"], b["makers"], obj["name"], base["name"])
         lines.append({"label": a["label"], "text": text, "makers": makers})
-    if not lines:
+    # Материалы, которых у другого объекта в этой строке нет: сравнивать не
+    # с чем, но в режиме «ЛБМ» их видно — «Только у «…»».
+    only = []
+    for side, kinds, other in ((obj, a_kinds, b_kinds), (base, b_kinds, a_kinds)):
+        alone = [
+            {"label": entry["label"], "text": f"{_side_text(entry)} за компл.",
+             "makers": ", ".join(entry["makers"])}
+            for kind_key, entry in kinds.items() if kind_key not in other
+        ]
+        if alone:
+            only.append({"name": side["name"], "lines": alone})
+    if not lines and not only:
         return None
     note = None
     a_vats = sorted(set(obj.get("lbm_vats") or ()))
@@ -190,12 +201,15 @@ def compare(key, obj, base):
             f"Цены из ЛБМ как в файлах: НДС {', '.join(map(str, a_vats))} % у «{obj['name']}» "
             f"и {', '.join(map(str, b_vats))} % у «{base['name']}»."
         )
-    return {"title": "Применяемый материал", "lines": lines, "note": note}
+    if not lines:
+        note = None   # сравнения нет — и оговорка о НДС ни к чему
+    return {"title": "Применяемый материал", "lines": lines, "only": only, "note": note}
 
 
 def as_text(materials):
-    """Тот же блок одной строкой текста — для Excel и PDF."""
-    if not materials:
+    """Сравнение общих материалов текстом — для Excel и PDF. Материалы
+    только одного объекта сюда не входят: в выгрузке — то, что сравнивается."""
+    if not materials or not materials["lines"]:
         return ""
     parts = [f"{materials['title']}:"]
     for line in materials["lines"]:

@@ -55,7 +55,12 @@ def test_only_shared_materials_and_sums_of_one_kind():
     assert line["text"] == "25,0 млн ₽ (2 поз.) против 20,0 млн ₽ за компл. (+25 %)"
     assert line["makers"] == "Shuft у обоих"
     assert result["note"] is None
-    assert lbm_compare.compare("lifts", obj, base) is None      # лифты только у А
+    assert [side["name"] for side in result["only"]] == ["А"]  # чиллер только у А
+    assert result["only"][0]["lines"][0]["text"] == "90,0 млн ₽ за компл."
+    lifts = lbm_compare.compare("lifts", obj, base)             # лифты только у А
+    assert lifts["lines"] == [] and lifts["only"][0]["name"] == "А"
+    assert lbm_compare.as_text(lifts) == ""                     # в выгрузку не идёт
+    assert lbm_compare.compare("roof", obj, base) is None
 
 
 def test_different_currencies_and_vats_are_not_mixed():

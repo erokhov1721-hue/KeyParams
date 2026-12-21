@@ -1590,9 +1590,9 @@ def build_investor_summary_pdf(table, detail_row=None, show_total=None,
 def _pair_explanation(row):
     """Пояснение строки и под ним отдельным абзацем «Применяемый материал»."""
     text = _esc(row["explanation"])
-    materials = row.get("materials")
+    materials = lbm_compare.as_text(row.get("materials"))
     if materials:
-        lines = _esc(lbm_compare.as_text(materials)).split("\n")
+        lines = _esc(materials).split("\n")
         text += "<br/><br/><b>" + lines[0] + "</b><br/>" + "<br/>".join(lines[1:])
     return text
 

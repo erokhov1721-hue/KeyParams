@@ -5963,17 +5963,20 @@ def test_pair_analysis_explains_the_material_from_lbm(tmp_path):
     assert "Применяемый материал" in body
     assert "Шинопровод" in body and "12,0 млн ₽ против 8,0 млн ₽ за компл. (+50 %)" in body
     assert "EAE у «ОбъектА»" in body
-    assert "СУСС" not in body                               # есть только у одного
+    # Есть только у одного — не сравнивается, но видно в режиме «ЛБМ».
+    assert "Только у «ОбъектА»" in body and "СУСС (усиление сотовой связи)</b>: 40,0 млн ₽ за компл." in body
+    assert "Только у «ОбъектБ»" in body and "Холодильные машины (чиллеры)</b>: 90,0 млн ₽ за компл." in body
     # Переключатель «Расчёт | ЛБМ» в заголовке; у строки без общих материалов
     # в режиме ЛБМ — пометка, что сравнивать нечего.
     assert 'data-explain-mode="calc"' in body and 'data-explain-mode="lbm"' in body
-    assert "Одинаковых материалов в ЛБМ нет." in body
+    assert "В ЛБМ по этой строке позиций нет." in body
     plain = client.get(f"/compare/pair?obj={a}&base={b}&work=roof").get_data(as_text=True)
     assert 'data-explain-mode="lbm"' not in plain
-    assert "Одинаковых материалов в ЛБМ нет." not in plain
+    assert "В ЛБМ по этой строке позиций нет." not in plain
     texts = [str(c.value) for row in openpyxl.load_workbook(io.BytesIO(xlsx.data)).active.iter_rows()
              for c in row if c.value is not None]
     assert any("Применяемый материал:" in t and "Шинопровод" in t for t in texts)
+    assert not any("Только у" in t for t in texts)            # в выгрузке — только сравнение
     assert pdf.data.startswith(b"%PDF")
 
 
@@ -6004,3 +6007,21 @@ def test_lbm_status_page_only_for_erokhov(tmp_path):
     assert "Где заполнен ЛБМ" in settings
     assert other.status_code == 404
     assert "Где заполнен ЛБМ" not in other_settings
+
+
+def test_pair_analysis_shows_lbm_of_one_object_when_nothing_is_shared(tmp_path):
+    import io
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+    client.post(f"/projects/{a}/lbm", data={"lbm_files": [(io.BytesIO(_lbm_bytes([
+        [None, "6", "Инженерные системы"],
+        [None, "6.1", "Чиллер", None, 90_000_000, "руб/компл"],
+    ])), "Объект_LBM_22%_01012026.xlsx")]}, content_type="multipart/form-data")
+
+    body = client.get(f"/compare/pair?obj={a}&base={b}").get_data(as_text=True)
+
+    assert 'data-explain-mode="lbm"' in body
+    assert "Только у «ОбъектА»" in body
+    assert "Применяемый материал" not in body
