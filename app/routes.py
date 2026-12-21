@@ -79,6 +79,35 @@ def upload_log_page():
     )
 
 
+@bp.route("/lbm-status")
+def lbm_status_page():
+    """Техническая страница: на каких объектах загружен ЛБМ — файлы, дата
+    фиксации цен, НДС и число позиций за комплект. Только для аккаунтов
+    журнала загрузок; остальным — «не найдено», как у журнала."""
+    if not upload_log.can_read(session.get("user")):
+        abort(404)
+    root = _projects_root()
+    rows = []
+    for slug in storage.list_project_slugs(root):
+        passport = _safe_passport(root, slug)
+        files = lbm.files(root, slug)
+        rows.append({
+            "slug": slug,
+            "name": passport.get("project_name") or slug,
+            "files": files,
+            "count": sum(len(file.get("items") or []) for file in files),
+            "broken": sum(1 for file in files if file.get("error")),
+        })
+    # Сначала объекты с ЛБМ, потом без — внутри по названию.
+    rows.sort(key=lambda row: (not row["files"], row["name"].lower()))
+    return render_template(
+        "lbm_status.html",
+        rows=rows,
+        filled=sum(1 for row in rows if row["files"]),
+        total=len(rows),
+    )
+
+
 @bp.route("/logout", methods=["POST"])
 def logout():
     session.clear()

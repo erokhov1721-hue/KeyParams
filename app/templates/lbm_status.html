@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Где заполнен ЛБМ{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Где заполнен ЛБМ</h1>
+    <p class="page-sub">
+      Техническая страница. ЛБМ загружен у {{ filled }} из {{ total }} объектов.
+      «Позиций» — сколько в файлах позиций с ценой за комплект: только они
+      попадают в карточку объекта и в «Применяемый материал» сравнения.
+    </p>
+  </div>
+</div>
+
+<div class="card">
+  <table class="sections-table lbm-status-table">
+    <thead>
+      <tr>
+        <th class="lbm-text">Объект</th>
+        <th>Файлов</th>
+        <th>Позиций за комплект</th>
+        <th class="lbm-text">Файлы ЛБМ</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr class="{{ 'lbm-status-empty' if not row.files }}">
+        <td class="lbm-text">
+          <a href="{{ url_for('main.project_page', slug=row.slug) }}#lbm">{{ row.name }}</a>
+        </td>
+        <td class="sections-value">{{ row.files | length if row.files else '—' }}</td>
+        <td class="sections-value">{{ row.count if row.files else '—' }}</td>
+        <td class="lbm-text">
+          {% if row.files %}
+          {% for file in row.files %}
+          <div class="lbm-status-file">
+            {{ file.name }}
+            <span class="lbm-file-meta">
+              {%- if file.error %} · не удалось прочитать
+              {%- else %}
+              {%- if file.date %} · цены на {{ file.date }}{% endif %}
+              {%- if file.vat %} · НДС {{ file.vat }} %{% endif %}
+              · {{ file['items'] | length }} поз.
+              {%- endif %}
+            </span>
+          </div>
+          {% endfor %}
+          {% else %}
+          <span class="lbm-file-meta">не загружен</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

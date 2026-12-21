@@ -5975,3 +5975,32 @@ def test_pair_analysis_explains_the_material_from_lbm(tmp_path):
              for c in row if c.value is not None]
     assert any("Применяемый материал:" in t and "Шинопровод" in t for t in texts)
     assert pdf.data.startswith(b"%PDF")
+
+
+def test_lbm_status_page_only_for_erokhov(tmp_path):
+    import io
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    filled = _apply_master_import_with_rows(tmp_path, "СЛБМ", [_ROOF_ONLY])
+    _apply_master_import_with_rows(tmp_path, "БезЛБМ", [_ROOF_ONLY])
+    client.post(f"/projects/{filled}/lbm", data={"lbm_files": [(io.BytesIO(_lbm_bytes([
+        [None, "5", "Лифты"],
+        [None, "5.1", "Лифты (Материалы+Работы)", None, 620_000_000, "компл"],
+    ])), "Объект_LBM_22%_01012026.xlsx")]}, content_type="multipart/form-data")
+
+    with client.session_transaction() as sess:
+        sess["user"] = "Erokhov"
+    page = client.get("/lbm-status").get_data(as_text=True)
+    settings = client.get("/").get_data(as_text=True)
+    with client.session_transaction() as sess:
+        sess["user"] = "someone"
+    other = client.get("/lbm-status")
+    other_settings = client.get("/").get_data(as_text=True)
+
+    assert "ЛБМ загружен у 1 из 2 объектов" in page
+    assert "Объект_LBM_22%_01012026.xlsx" in page and "НДС 22 %" in page
+    assert "не загружен" in page
+    assert "Где заполнен ЛБМ" in settings
+    assert other.status_code == 404
+    assert "Где заполнен ЛБМ" not in other_settings

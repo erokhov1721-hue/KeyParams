@@ -5486,3 +5486,11 @@ tbody .label-area.is-empty {
   color: var(--text-500);
   padding-left: 24px;
 }
+
+/* «Где заполнен ЛБМ» — техническая страница из настроек. */
+.lbm-status-table { width: 100%; }
+.lbm-status-table th.lbm-text,
+.lbm-status-table td.lbm-text { text-align: left; }
+.lbm-status-table td { vertical-align: top; }
+.lbm-status-table tr.lbm-status-empty td { color: var(--text-500); }
+.lbm-status-file + .lbm-status-file { margin-top: 2px; }
