@@ -5928,3 +5928,43 @@ def test_project_page_lbm_refuses_a_file_that_is_not_lbm(tmp_path):
 
     assert "Не удалось прочитать файл ЛБМ" in page
     assert "не_лбм.xlsx" not in page
+
+
+def test_pair_analysis_explains_the_material_from_lbm(tmp_path):
+    import io
+    import openpyxl
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+    files = {
+        a: _lbm_bytes([
+            [None, "6", "Инженерные системы"],
+            [None, "6.1", "Основное оборудование электрических систем"],
+            [None, "6.1.1", "Шинопровод (вся система)", "EAE", 12_000_000, "руб/компл"],
+            [None, "6.1.2", "СУСС", None, 40_000_000, "руб/компл"],
+        ]),
+        b: _lbm_bytes([
+            [None, "6", "Инженерные системы"],
+            [None, "6.1", "Шинопровод", None, 8_000_000, "руб/компл"],
+            [None, "6.2", "Чиллер", None, 90_000_000, "руб/компл"],
+        ]),
+    }
+    for slug, data in files.items():
+        client.post(f"/projects/{slug}/lbm", data={"lbm_files": [
+            (io.BytesIO(data), "Объект_LBM_22%_01012026.xlsx"),
+        ]}, content_type="multipart/form-data")
+
+    body = client.get(f"/compare/pair?obj={a}&base={b}").get_data(as_text=True)
+    xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}")
+    pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}")
+
+    assert body.count('class="pair-materials"') == 1      # только у инженерных систем
+    assert "Применяемый материал" in body
+    assert "Шинопровод" in body and "12,0 млн ₽ против 8,0 млн ₽ за компл. (+50 %)" in body
+    assert "EAE у «ОбъектА»" in body
+    assert "СУСС" not in body                               # есть только у одного
+    texts = [str(c.value) for row in openpyxl.load_workbook(io.BytesIO(xlsx.data)).active.iter_rows()
+             for c in row if c.value is not None]
+    assert any("Применяемый материал:" in t and "Шинопровод" in t for t in texts)
+    assert pdf.data.startswith(b"%PDF")

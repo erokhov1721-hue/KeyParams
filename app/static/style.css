@@ -4960,6 +4960,29 @@ tbody .label-area.is-empty {
   vertical-align: top;
 }
 
+/* «Применяемый материал» (ЛБМ) — отдельным абзацем под пояснением. */
+.pair-materials {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+.pair-materials-title {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-100);
+  margin-bottom: 2px;
+}
+.pair-materials ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.pair-materials li { margin: 1px 0; }
+.pair-materials-makers,
+.pair-materials-note {
+  color: var(--text-500);
+}
+.pair-materials-note { font-size: 12px; margin-top: 2px; }
+
 .pair-analysis-table td.is-worse .sections-number {
   color: var(--danger, #d9534f);
 }

@@ -28,7 +28,7 @@ from reportlab.platypus import (
 )
 from PIL import Image as PILImage
 
-from . import chart_render, cost_increase, kp_analysis
+from . import chart_render, cost_increase, kp_analysis, lbm_compare
 
 # ReportLab's built-in fonts only cover Latin-1 — every label here is
 # Russian, so a system Cyrillic-capable TTF must be registered before any
@@ -1587,6 +1587,16 @@ def build_investor_summary_pdf(table, detail_row=None, show_total=None,
 # --- сравнение двух объектов по видам работ ---------------------------------
 
 
+def _pair_explanation(row):
+    """Пояснение строки и под ним отдельным абзацем «Применяемый материал»."""
+    text = _esc(row["explanation"])
+    materials = row.get("materials")
+    if materials:
+        lines = _esc(lbm_compare.as_text(materials)).split("\n")
+        text += "<br/><br/><b>" + lines[0] + "</b><br/>" + "<br/>".join(lines[1:])
+    return text
+
+
 def build_pair_analysis_pdf(result, conditions) -> bytes:
     """«Сравнение двух объектов» — то же, что на экране: итог одной фразой,
     короткое табло и таблица видов работ с разложением разницы и
@@ -1669,7 +1679,7 @@ def build_pair_analysis_pdf(result, conditions) -> bytes:
             Paragraph(diff, styles["cell_right_bold"]),
             Paragraph(row["volume_display"], styles["cell_right"]),
             Paragraph(row["price_display"], styles["cell_right"]),
-            Paragraph(_esc(row["explanation"]), styles["cell"]),
+            Paragraph(_pair_explanation(row), styles["cell"]),
         ]
         data.append(line)
         extra = row.get("extra")

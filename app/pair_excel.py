@@ -9,6 +9,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
+from . import lbm_compare
+
 MONEY = '#,##0" ₽"'
 NUMBER = "#,##0"
 RATIO = "0.000"
@@ -98,7 +100,10 @@ def build_workbook(result, conditions) -> bytes:
         for value in (row["diff_per_sqm"], row["volume_effect"], row["price_effect"]):
             _put(ws, row_index, col, value, NUMBER)
             col += 1
-        _put(ws, row_index, explain_col, row["explanation"], wrap=True)
+        explanation = row["explanation"]
+        if row.get("materials"):
+            explanation += "\n\n" + lbm_compare.as_text(row["materials"])
+        _put(ws, row_index, explain_col, explanation, wrap=True)
         row_index += 1
         extra = row.get("extra")
         if extra:

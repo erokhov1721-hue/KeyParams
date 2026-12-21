@@ -15,7 +15,7 @@
 поправками на НДС и инфляцию) и объёмы собирает ``app.routes``.
 """
 
-from . import estimate_sections
+from . import estimate_sections, lbm_compare
 from .passport import format_number
 
 # Вид работ → (единица объёма, масштаб показа «объёма на м²», как назвать
@@ -331,6 +331,8 @@ def build(obj, base, work_keys=None):
             "price_display": _signed(price_effect),
             "dearer": diff is not None and diff > 0,
             "extra": _extra(key, obj, base),
+            # ЛБМ — отдельным абзацем под пояснением, не вперемешку с ним.
+            "materials": lbm_compare.compare(key, obj, base),
             "tips": tips,
         })
 

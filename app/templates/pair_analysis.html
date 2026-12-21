@@ -220,7 +220,18 @@
           <td class="sections-value col-total-cost pair-split{{ ' is-worse' if row.dearer }}"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.total }}">{{ row.diff_display }}</span></td>
           <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.volume }}">{{ row.volume_display }}</span></td>
           <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.price }}">{{ row.price_display }}</span></td>
-          <td class="pair-analysis-explain pair-split">{{ row.explanation }}</td>
+          <td class="pair-analysis-explain pair-split">{{ row.explanation }}
+            {%- if row.materials %}
+            <div class="pair-materials">
+              <div class="pair-materials-title">{{ row.materials.title }}</div>
+              <ul>
+                {% for line in row.materials.lines %}
+                <li><b>{{ line.label }}</b>{% if line.makers %} <span class="pair-materials-makers">({{ line.makers }})</span>{% endif %}: {{ line.text }}</li>
+                {% endfor %}
+              </ul>
+              {% if row.materials.note %}<div class="pair-materials-note">{{ row.materials.note }}</div>{% endif %}
+            </div>
+            {%- endif %}</td>
         </tr>
         {% if row.extra %}
         <tr class="pair-analysis-subrow">

@@ -701,7 +701,19 @@ def _pair_analysis_side(root, slug, passport, costs, extra, adjustments):
         "year": passport.get("year_signed"),
         "building_class": passport.get("building_class"),
         "rebar": passport.get(passport_module.REBAR_COEFFICIENT_FIELD),
+        **_pair_lbm(root, slug),
     }
+
+
+def _pair_lbm(root, slug):
+    """Позиции ЛБМ объекта (все его файлы) и НДС этих файлов — для
+    «Применяемого материала» в пояснении."""
+    items, vats = [], []
+    for data in lbm.files(root, slug):
+        items += data.get("items") or []
+        if data.get("vat") and data.get("items"):
+            vats.append(data["vat"])
+    return {"lbm": items, "lbm_vats": vats}
 
 
 # Параметры расчёта страницы «Сравнение двух объектов» в адресе.
