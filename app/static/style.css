@@ -4960,11 +4960,44 @@ tbody .label-area.is-empty {
   vertical-align: top;
 }
 
+/* Переключатель «Расчёт | ЛБМ» в заголовке «Пояснения»: в режиме «Расчёт»
+   видно расчётное пояснение, в режиме «ЛБМ» — только цены материалов. */
+.pair-explain-heading { display: block; }
+.pair-explain-switch {
+  display: inline-flex;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.pair-explain-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--text-500);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+.pair-explain-switch button.is-active {
+  background: var(--accent-dim);
+  color: var(--text-100);
+}
+.pair-explain-count {
+  font-weight: 400;
+  color: var(--text-500);
+}
+.pair-materials,
+.pair-materials-none { display: none; }
+.pair-analysis-table.explain-lbm .pair-explain-calc { display: none; }
+.pair-analysis-table.explain-lbm .pair-materials,
+.pair-analysis-table.explain-lbm .pair-materials-none { display: block; }
+.pair-materials-none { color: var(--text-600); }
+
 /* «Применяемый материал» (ЛБМ) — отдельным абзацем под пояснением. */
-.pair-materials {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border);
+.pair-materials-title {
+  margin-top: 0;
 }
 .pair-materials-title {
   font-weight: 600;

@@ -5964,6 +5964,13 @@ def test_pair_analysis_explains_the_material_from_lbm(tmp_path):
     assert "Шинопровод" in body and "12,0 млн ₽ против 8,0 млн ₽ за компл. (+50 %)" in body
     assert "EAE у «ОбъектА»" in body
     assert "СУСС" not in body                               # есть только у одного
+    # Переключатель «Расчёт | ЛБМ» в заголовке; у строки без общих материалов
+    # в режиме ЛБМ — пометка, что сравнивать нечего.
+    assert 'data-explain-mode="calc"' in body and 'data-explain-mode="lbm"' in body
+    assert "Одинаковых материалов в ЛБМ нет." in body
+    plain = client.get(f"/compare/pair?obj={a}&base={b}&work=roof").get_data(as_text=True)
+    assert 'data-explain-mode="lbm"' not in plain
+    assert "Одинаковых материалов в ЛБМ нет." not in plain
     texts = [str(c.value) for row in openpyxl.load_workbook(io.BytesIO(xlsx.data)).active.iter_rows()
              for c in row if c.value is not None]
     assert any("Применяемый материал:" in t and "Шинопровод" in t for t in texts)
