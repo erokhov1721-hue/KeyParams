@@ -5492,6 +5492,14 @@ tbody .label-area.is-empty {
 .lbm-status-table { width: 100%; table-layout: auto; }
 .lbm-status-table th,
 .lbm-status-table td { white-space: nowrap; }
+.sections-table.lbm-status-table thead th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+  min-width: 0;
+  width: auto;
+}
 .lbm-status-table th:first-child,
 .lbm-status-table td:first-child { white-space: normal; min-width: 220px; }
 .lbm-status-table th:last-child,
