@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Где заполнен ЛБМ{% endblock %}
+{% block main_extra_class %}container-wide{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
@@ -12,7 +13,7 @@
   </div>
 </div>
 
-<div class="card">
+<div class="card lbm-status-card">
   <table class="sections-table lbm-status-table">
     <thead>
       <tr>
@@ -34,15 +35,13 @@
           {% if row.files %}
           {% for file in row.files %}
           <div class="lbm-status-file">
-            {{ file.name }}
-            <span class="lbm-file-meta">
-              {%- if file.error %} · не удалось прочитать
-              {%- else %}
-              {%- if file.date %} · цены на {{ file.date }}{% endif %}
-              {%- if file.vat %} · НДС {{ file.vat }} %{% endif %}
-              · {{ file['items'] | length }} поз.
-              {%- endif %}
-            </span>
+            <span class="lbm-status-file-name">{{ file.name }}</span>
+            {% set meta = [] %}
+            {% if file.error %}{% set _ = meta.append('не удалось прочитать') %}{% else %}
+            {% if file.date %}{% set _ = meta.append('цены на ' ~ file.date) %}{% endif %}
+            {% if file.vat %}{% set _ = meta.append('НДС ' ~ file.vat ~ ' %') %}{% endif %}
+            {% set _ = meta.append((file['items'] | length) ~ ' поз.') %}{% endif %}
+            <span class="lbm-file-meta">{{ meta | join(' · ') }}</span>
           </div>
           {% endfor %}
           {% else %}

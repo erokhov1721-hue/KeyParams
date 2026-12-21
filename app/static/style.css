@@ -5488,7 +5488,15 @@ tbody .label-area.is-empty {
 }
 
 /* «Где заполнен ЛБМ» — техническая страница из настроек. */
-.lbm-status-table { width: 100%; }
+.lbm-status-card { overflow-x: auto; }
+.lbm-status-table { width: 100%; table-layout: auto; }
+.lbm-status-table th,
+.lbm-status-table td { white-space: nowrap; }
+.lbm-status-table th:first-child,
+.lbm-status-table td:first-child { white-space: normal; min-width: 220px; }
+.lbm-status-table th:last-child,
+.lbm-status-table td:last-child { width: 55%; }
+.lbm-status-file-name { white-space: nowrap; }
 .lbm-status-table th.lbm-text,
 .lbm-status-table td.lbm-text { text-align: left; }
 .lbm-status-table td { vertical-align: top; }
