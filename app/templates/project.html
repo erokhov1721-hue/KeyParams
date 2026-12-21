@@ -629,6 +629,115 @@
       </div>
     </div>
 
+    {% if lbm_problem %}
+    <div class="alert alert-error">ЛБМ: {{ lbm_problem }}</div>
+    {% endif %}
+
+    {# ЛБМ — лист базовых материалов. Показываются только позиции с ценой
+       за комплект («компл»): лифты, насосы, вентустановки, шинопровод… —
+       по разделам файла. Файлов у объекта бывает несколько («1.» и «2.»). #}
+    <div class="accordion" data-accordion id="lbm">
+      <button type="button" class="accordion-header" aria-expanded="false">
+        <span>ЛБМ — базовые материалы{% if lbm_files %} ({{ lbm_count }} поз. за комплект){% endif %}</span>
+        <svg class="accordion-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </button>
+      <div class="accordion-panel" hidden>
+        <p class="increase-basis">
+          Позиции листа базовых материалов, цена которых указана за комплект
+          («компл»). Остальные позиции файла (за м², м³, т, шт) здесь не
+          показываются.
+        </p>
+        {% for file in lbm_files %}
+        <div class="lbm-file">
+          <div class="lbm-file-head">
+            <div>
+              <span class="lbm-file-name">{{ file.name }}</span>
+              <span class="lbm-file-meta">
+                {% if file.sheet %}лист «{{ file.sheet }}»{% endif %}
+                {% if file.date %} · цены на {{ file.date }}{% endif %}
+                {% if file.vat %} · НДС {{ file.vat }} %{% endif %}
+              </span>
+            </div>
+            <form method="post" action="{{ url_for('main.delete_lbm', slug=slug) }}"
+                  onsubmit="return confirm('Удалить файл ЛБМ «{{ file.name }}»?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="name" value="{{ file.name }}">
+              <button type="submit" class="btn btn-secondary lbm-delete">Удалить</button>
+            </form>
+          </div>
+          {% if file.error %}
+          <p class="accordion-empty">Файл не удалось прочитать — загрузите его заново.</p>
+          {% elif not file['items'] %}
+          <p class="accordion-empty">В этом файле нет позиций с ценой за комплект.</p>
+          {% else %}
+          <div class="sections-table-wrap">
+            <table class="sections-table lbm-table">
+              <thead>
+                <tr>
+                  <th class="sections-label-col">Наименование</th>
+                  <th class="lbm-text">Производитель</th>
+                  <th>Цена</th>
+                  <th class="lbm-text">Ед. изм.</th>
+                  <th class="lbm-text">Комментарий</th>
+                </tr>
+              </thead>
+              {% for section, subsections in lbm_grouped(file['items']) %}
+              <tbody>
+                <tr class="lbm-section-row">
+                  <td colspan="5">{{ section }}</td>
+                </tr>
+                {% for subsection, items in subsections %}
+                {% if subsection %}
+                <tr class="lbm-subsection-row">
+                  <td colspan="5">{{ subsection }}</td>
+                </tr>
+                {% endif %}
+                {% for item in items %}
+                <tr>
+                  <td class="sections-label-col">
+                    <span class="lbm-name">{% if item.number %}<span class="lbm-number">{{ item.number }}</span> {% endif %}{{ item.name }}</span>
+                  </td>
+                  <td class="lbm-text">{{ item.maker or '—' }}</td>
+                  <td class="lbm-price">
+                    {% if item.price is none %}—{% else %}{{ format_number(item.price) }} {{ '₽' if item.currency == 'RUB' else item.currency }}{% endif %}
+                  </td>
+                  <td class="lbm-text">{{ item.unit }}</td>
+                  <td class="lbm-text lbm-comment">{{ item.comment or '' }}</td>
+                </tr>
+                {% endfor %}
+                {% endfor %}
+              </tbody>
+              {% endfor %}
+            </table>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+        <form class="file-upload-form" method="post"
+              action="{{ url_for('main.upload_lbm', slug=slug) }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if lbm_files %}
+          <label class="contract-replace-link" for="lbm-input">Добавить или заменить файлы ЛБМ (Excel)</label>
+          {% else %}
+          <label class="file-drop" for="lbm-input">
+            <svg class="file-drop-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 16V4M12 4l-4 4M12 4l4 4"/>
+              <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+            </svg>
+            <span class="file-drop-text">Загрузить файлы ЛБМ (Excel)</span>
+          </label>
+          {% endif %}
+          <input class="file-input" type="file" id="lbm-input" name="lbm_files" accept=".xlsx" multiple>
+          <span class="field-hint">
+            Можно выбрать несколько файлов сразу. Файл с тем же именем заменит
+            прежний.
+          </span>
+        </form>
+      </div>
+    </div>
+
     <div class="accordion" data-accordion>
       <button type="button" class="accordion-header" aria-expanded="false">
         <span>Расчётные коэффициенты бетонных и фасадных конструкций</span>
@@ -901,6 +1010,13 @@
         }
       });
     });
+
+    // После загрузки или удаления файла ЛБМ страница возвращается к #lbm —
+    // гармошку открываем сразу, чтобы результат был виден.
+    if (window.location.hash === '#lbm') {
+      var lbmHeader = document.querySelector('#lbm > .accordion-header');
+      if (lbmHeader && lbmHeader.getAttribute('aria-expanded') !== 'true') lbmHeader.click();
+    }
 
     if (backdrop) {
       backdrop.addEventListener('click', function () {

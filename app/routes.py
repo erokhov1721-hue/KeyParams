@@ -14,7 +14,7 @@ from flask import (
 
 from . import (
     auth, chart_render, comparison, corrections, cost_increase, estimate, estimate_sections,
-    excel_report, finishing,
+    excel_report, finishing, lbm,
     extractors, history_check, investor_summary, kp_analysis, master_import, pair_analysis,
     pair_excel, passport as passport_module, pdf_export, pdf_reader, predicted_increase, project_filter, storage, upload_guard, upload_log,
     workbook_cache,
@@ -2004,6 +2004,7 @@ def project_page(slug):
         _estimate_unmatched_sections(root, slug) if has_estimate else []
     )
     manual_coefficients_date = passport_module.manual_coefficients_date_display(data)
+    lbm_files = lbm.files(root, slug)
     return render_template(
         "project.html",
         slug=slug,
@@ -2056,6 +2057,10 @@ def project_page(slug):
         predicted_increase_problem=predicted_increase.PROBLEM_MESSAGES.get(
             request.args.get("predicted_increase")
         ),
+        lbm_files=lbm_files,
+        lbm_count=sum(len(file["items"]) for file in lbm_files),
+        lbm_grouped=lbm.grouped,
+        lbm_problem=LBM_PROBLEM_MESSAGES.get(request.args.get("lbm")),
         has_dgp=storage.dgp_path(root, slug).exists(),
         has_tz=storage.tz_path(root, slug).exists(),
         dgp_problem=passport_module.DGP_PROBLEM_MESSAGES.get(request.args.get("dgp")),
@@ -2343,6 +2348,67 @@ def upload_predicted_increase(slug):
     workbook_cache.invalidate(dest)
     _log_project_file(root, slug, "Прогнозируемое удорожание", xlsx_file)
     return redirect(url_for("main.project_page", slug=slug))
+
+
+LBM_PROBLEM_MESSAGES = {
+    "format": "Файл ЛБМ должен быть в формате .xlsx",
+    "too_big": "Файл ЛБМ слишком большой — до 15 МБ",
+    "unreadable": (
+        "Не удалось прочитать файл ЛБМ — нужен лист с колонками «Наименование», "
+        "«Цена материала» и «Ед. изм.». Прежние файлы оставлены на месте."
+    ),
+    "not_deleted": "Файл ЛБМ не удалось удалить — попробуйте ещё раз чуть позже.",
+}
+
+
+@bp.route("/projects/<slug>/lbm", methods=["POST"])
+def upload_lbm(slug):
+    """Загрузить файлы ЛБМ — один или несколько сразу (у объекта их бывает
+    два: «1.» и «2.»). Файл с тем же именем заменяется. Каждый файл сначала
+    читается и сохраняется, только если прочитался."""
+    root = _projects_root()
+    if slug not in storage.list_project_slugs(root):
+        abort(404)
+    uploads = [f for f in request.files.getlist("lbm_files") if f and f.filename]
+    if not uploads:
+        abort(400)
+
+    def refuse(code):
+        return redirect(url_for("main.project_page", slug=slug, lbm=code, _anchor="lbm"))
+
+    checked = []
+    for upload in uploads:
+        if not upload.filename.lower().endswith(ALLOWED_ESTIMATE_EXTENSION):
+            return refuse("format")
+        data = upload.read()
+        if len(data) > MAX_COST_INCREASE_SIZE:
+            return refuse("too_big")
+        if not upload_guard.is_office_zip(io.BytesIO(data)):
+            return refuse("format")
+        try:
+            lbm.read(data, upload.filename)
+        except lbm.LbmError as e:
+            current_app.logger.warning("Файл ЛБМ отклонён: %s", e)
+            return refuse("unreadable")
+        checked.append((upload, data))
+    for upload, data in checked:
+        lbm.save(root, slug, upload.filename, data)
+        _log_project_file(root, slug, "ЛБМ", upload)
+    return redirect(url_for("main.project_page", slug=slug, _anchor="lbm"))
+
+
+@bp.route("/projects/<slug>/lbm/delete", methods=["POST"])
+def delete_lbm(slug):
+    """Удалить один файл ЛБМ проекта."""
+    root = _projects_root()
+    if slug not in storage.list_project_slugs(root):
+        abort(404)
+    name = request.form.get("name") or ""
+    if not name:
+        abort(400)
+    if not lbm.delete(root, slug, name):
+        return redirect(url_for("main.project_page", slug=slug, lbm="not_deleted", _anchor="lbm"))
+    return redirect(url_for("main.project_page", slug=slug, _anchor="lbm"))
 
 
 @bp.route("/projects/<slug>/dgp", methods=["POST"])

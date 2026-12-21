@@ -5853,3 +5853,78 @@ def test_pair_analysis_links_to_the_project_and_back(tmp_path):
     assert html.unescape(back) == pair_url
     assert "Вернуться к сравнению двух объектов" not in plain
     assert "Вернуться к сравнению двух объектов" not in foreign
+
+
+# --- ЛБМ ---------------------------------------------------------------------
+
+def _lbm_bytes(rows):
+    import io
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append([None, "№", "НАИМЕНОВАНИЕ", "ПРОИЗВОДИТЕЛЬ", "ЦЕНА МАТЕРИАЛА", "Ед. изм.", "КОММЕНТАРИЙ"])
+    for row in rows:
+        ws.append(row)
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def test_project_page_lbm_upload_show_and_delete(tmp_path):
+    import io
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    slug = _apply_master_import_with_rows(tmp_path, "СЛБМ", [_ROOF_ONLY])
+    first = _lbm_bytes([
+        [None, "5", "Лифты"],
+        [None, "5.1", "Лифты (Материалы+Работы)", None, 620_000_000, "компл", "включая работы"],
+        [None, "6.1.2", "Кабель 5х35", None, 1200, "руб./м"],
+    ])
+    second = _lbm_bytes([
+        [None, "6", "Инженерные системы"],
+        [None, "6.1", "Основное оборудование электрических систем"],
+        [None, "6.1.1", "Шинопровод (вся система)", "EAE", 8_301_433.58, "руб/компл"],
+    ])
+
+    empty = client.get(f"/projects/{slug}").get_data(as_text=True)
+    response = client.post(f"/projects/{slug}/lbm", data={"lbm_files": [
+        (io.BytesIO(first), "1.Объект_LBM_22%_01012026.xlsx"),
+        (io.BytesIO(second), "2.Объект_LBM_22%_01012026.xlsx"),
+    ]}, content_type="multipart/form-data")
+    page = client.get(f"/projects/{slug}").get_data(as_text=True)
+
+    assert "Загрузить файлы ЛБМ (Excel)" in empty
+    assert response.status_code == 302
+    assert "(2 поз. за комплект)" in page
+    assert "Лифты (Материалы+Работы)" in page
+    assert "Шинопровод (вся система)" in page
+    assert "Основное оборудование электрических систем" in page
+    assert "Кабель 5х35" not in page   # не за комплект
+
+    client.post(f"/projects/{slug}/lbm/delete", data={"name": "1.Объект_LBM_22%_01012026.xlsx"})
+    after = client.get(f"/projects/{slug}").get_data(as_text=True)
+    assert "Лифты (Материалы+Работы)" not in after
+    assert "Шинопровод (вся система)" in after
+
+
+def test_project_page_lbm_refuses_a_file_that_is_not_lbm(tmp_path):
+    import io
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    slug = _apply_master_import_with_rows(tmp_path, "СЛБМ", [_ROOF_ONLY])
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.active.append(["Просто", "таблица"])
+    buffer = io.BytesIO()
+    wb.save(buffer)
+
+    response = client.post(f"/projects/{slug}/lbm", data={"lbm_files": [
+        (io.BytesIO(buffer.getvalue()), "не_лбм.xlsx"),
+    ]}, content_type="multipart/form-data")
+    page = client.get(response.headers["Location"]).get_data(as_text=True)
+
+    assert "Не удалось прочитать файл ЛБМ" in page
+    assert "не_лбм.xlsx" not in page

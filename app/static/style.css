@@ -5366,3 +5366,71 @@ tbody .label-area.is-empty {
 .pair-analysis-table .pair-project-link:hover {
   border-bottom-style: solid;
 }
+
+/* ЛБМ на странице проекта. */
+.lbm-file + .lbm-file {
+  margin-top: 20px;
+}
+
+.lbm-file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0 10px;
+}
+
+.lbm-file-name {
+  font-weight: 700;
+  color: var(--text-100);
+}
+
+.lbm-file-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--text-500);
+}
+
+.btn.lbm-delete {
+  padding: 4px 12px;
+  font-size: 13px;
+}
+
+.lbm-table th.lbm-text,
+.lbm-table td.lbm-text {
+  text-align: left;
+}
+
+.lbm-table td.lbm-price {
+  white-space: nowrap;
+}
+
+.lbm-table td.lbm-comment {
+  font-size: 12px;
+  color: var(--text-500);
+  max-width: 320px;
+}
+
+.lbm-table .lbm-name {
+  white-space: normal;
+}
+
+.lbm-table .lbm-number {
+  color: var(--text-500);
+  font-size: 12px;
+}
+
+.lbm-table tr.lbm-section-row td {
+  text-align: left;
+  font-weight: 700;
+  background: var(--accent-dim);
+  color: var(--text-100);
+}
+
+.lbm-table tr.lbm-subsection-row td {
+  text-align: left;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-500);
+  padding-left: 24px;
+}
