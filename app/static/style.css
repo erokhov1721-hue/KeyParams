@@ -4984,10 +4984,6 @@ tbody .label-area.is-empty {
   background: var(--accent-dim);
   color: var(--text-100);
 }
-.pair-explain-count {
-  font-weight: 400;
-  color: var(--text-500);
-}
 .pair-materials,
 .pair-materials-none { display: none; }
 .pair-analysis-table.explain-lbm .pair-explain-calc { display: none; }
