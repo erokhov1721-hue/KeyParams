@@ -4985,15 +4985,13 @@ tbody .label-area.is-empty {
   color: var(--text-100);
 }
 .pair-materials,
-.pair-materials-none { display: none; }
-.pair-analysis-table.explain-lbm .pair-explain-calc { display: none; }
+.pair-solutions { display: none; }
+.pair-analysis-table.explain-lbm .pair-explain-calc,
+.pair-analysis-table.explain-solutions .pair-explain-calc { display: none; }
 .pair-analysis-table.explain-lbm .pair-materials,
-.pair-analysis-table.explain-lbm .pair-materials-none { display: block; }
+.pair-analysis-table.explain-solutions .pair-solutions { display: block; }
 .pair-materials-none { color: var(--text-600); }
-.pair-materials ul + .pair-materials-only,
-.pair-materials-note + .pair-materials-only,
-.pair-materials-only + .pair-materials-only { margin-top: 6px; }
-.pair-materials-only { color: var(--text-500); }
+.pair-solutions-side + .pair-solutions-side { margin-top: 6px; }
 
 /* «Применяемый материал» (ЛБМ) — отдельным абзацем под пояснением. */
 .pair-materials-title {

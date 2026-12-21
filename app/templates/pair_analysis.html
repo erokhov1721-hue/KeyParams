@@ -190,7 +190,9 @@
               <button type="button" class="is-active" data-explain-mode="calc"
                       title="Почему отличается цена за м²: объёмы и цены по смете">Расчёт</button>
               <button type="button" data-explain-mode="lbm"
-                      title="Материалы из ЛБМ: цены одинаковых у обоих объектов и те, что есть только у одного">ЛБМ</button>
+                      title="Цены одинаковых материалов из ЛБМ обоих объектов">ЛБМ</button>
+              <button type="button" data-explain-mode="solutions"
+                      title="Что по ЛБМ есть в одном проекте и чего нет в другом">Проектные решения</button>
             </span>
             {% endif %}
           </th>
@@ -232,9 +234,10 @@
           <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.volume }}">{{ row.volume_display }}</span></td>
           <td class="sections-value"><span class="sections-number pair-tip" tabindex="0" data-tooltip="{{ row.tips.price }}">{{ row.price_display }}</span></td>
           <td class="pair-analysis-explain pair-split"><div class="pair-explain-calc">{{ row.explanation }}</div>
-            {%- if row.materials %}
+            {%- if lbm_rows %}
+            {# «ЛБМ» — одинаковые материалы друг против друга. #}
             <div class="pair-materials">
-              {% if row.materials.lines %}
+              {% if row.materials and row.materials.lines %}
               <div class="pair-materials-title">{{ row.materials.title }}</div>
               <ul>
                 {% for line in row.materials.lines %}
@@ -242,10 +245,16 @@
                 {% endfor %}
               </ul>
               {% if row.materials.note %}<div class="pair-materials-note">{{ row.materials.note }}</div>{% endif %}
+              {% else %}
+              <div class="pair-materials-none">Одинаковых материалов в ЛБМ нет.</div>
               {% endif %}
+            </div>
+            {# «Проектные решения» — что есть в одном проекте и нет в другом. #}
+            <div class="pair-solutions">
+              {% if row.materials and row.materials.only %}
               {% for side in row.materials.only %}
-              <div class="pair-materials-only">
-                <div class="pair-materials-title">Только у «{{ side.name }}»</div>
+              <div class="pair-solutions-side">
+                <div class="pair-materials-title">Есть только у «{{ side.name }}»</div>
                 <ul>
                   {% for line in side.lines %}
                   <li><b>{{ line.label }}</b>{% if line.makers %} <span class="pair-materials-makers">({{ line.makers }})</span>{% endif %}: {{ line.text }}</li>
@@ -253,9 +262,10 @@
                 </ul>
               </div>
               {% endfor %}
+              {% else %}
+              <div class="pair-materials-none">Отличий по наполнению в ЛБМ нет.</div>
+              {% endif %}
             </div>
-            {%- elif lbm_rows %}
-            <div class="pair-materials-none">В ЛБМ по этой строке позиций нет.</div>
             {%- endif %}</td>
         </tr>
         {% if row.extra %}
@@ -443,6 +453,7 @@
     function setExplainMode(mode) {
       if (!explainTable || !explainButtons.length) return;
       explainTable.classList.toggle('explain-lbm', mode === 'lbm');
+      explainTable.classList.toggle('explain-solutions', mode === 'solutions');
       explainButtons.forEach(function (button) {
         button.classList.toggle('is-active', button.dataset.explainMode === mode);
       });
@@ -451,7 +462,10 @@
     explainButtons.forEach(function (button) {
       button.addEventListener('click', function () { setExplainMode(button.dataset.explainMode); });
     });
-    try { if (localStorage.getItem('pairExplainMode') === 'lbm') setExplainMode('lbm'); } catch (e) {}
+    try {
+      var savedMode = localStorage.getItem('pairExplainMode');
+      if (savedMode === 'lbm' || savedMode === 'solutions') setExplainMode(savedMode);
+    } catch (e) {}
     pairPopover(document.getElementById('pair-work-toggle'), workPanel,
                 workPanel && workPanel.querySelector('.pair-work-filter-list'));
     pairPopover(document.getElementById('pair-calc-toggle'),

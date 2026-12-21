@@ -5959,20 +5959,21 @@ def test_pair_analysis_explains_the_material_from_lbm(tmp_path):
     xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}")
     pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}")
 
-    assert body.count('class="pair-materials"') == 1      # только у инженерных систем
+    assert body.count('class="pair-materials-title">Применяемый материал') == 1  # только инженерные системы
     assert "Применяемый материал" in body
     assert "Шинопровод" in body and "12,0 млн ₽ против 8,0 млн ₽ за компл. (+50 %)" in body
     assert "EAE у «ОбъектА»" in body
-    # Есть только у одного — не сравнивается, но видно в режиме «ЛБМ».
-    assert "Только у «ОбъектА»" in body and "СУСС (усиление сотовой связи)</b>: 40,0 млн ₽ за компл." in body
-    assert "Только у «ОбъектБ»" in body and "Холодильные машины (чиллеры)</b>: 90,0 млн ₽ за компл." in body
+    # Есть только у одного — не сравнивается, а видно в «Проектных решениях».
+    assert 'data-explain-mode="solutions"' in body
+    assert "Есть только у «ОбъектА»" in body and "СУСС (усиление сотовой связи)</b>: 40,0 млн ₽ за компл." in body
+    assert "Есть только у «ОбъектБ»" in body and "Холодильные машины (чиллеры)</b>: 90,0 млн ₽ за компл." in body
     # Переключатель «Расчёт | ЛБМ» в заголовке; у строки без общих материалов
     # в режиме ЛБМ — пометка, что сравнивать нечего.
     assert 'data-explain-mode="calc"' in body and 'data-explain-mode="lbm"' in body
-    assert "В ЛБМ по этой строке позиций нет." in body
+    assert "Одинаковых материалов в ЛБМ нет." in body
     plain = client.get(f"/compare/pair?obj={a}&base={b}&work=roof").get_data(as_text=True)
     assert 'data-explain-mode="lbm"' not in plain
-    assert "В ЛБМ по этой строке позиций нет." not in plain
+    assert "Одинаковых материалов в ЛБМ нет." not in plain
     texts = [str(c.value) for row in openpyxl.load_workbook(io.BytesIO(xlsx.data)).active.iter_rows()
              for c in row if c.value is not None]
     assert any("Применяемый материал:" in t and "Шинопровод" in t for t in texts)
@@ -6022,6 +6023,7 @@ def test_pair_analysis_shows_lbm_of_one_object_when_nothing_is_shared(tmp_path):
 
     body = client.get(f"/compare/pair?obj={a}&base={b}").get_data(as_text=True)
 
-    assert 'data-explain-mode="lbm"' in body
-    assert "Только у «ОбъектА»" in body
+    assert 'data-explain-mode="solutions"' in body
+    assert "Есть только у «ОбъектА»" in body
     assert "Применяемый материал" not in body
+    assert "Одинаковых материалов в ЛБМ нет." in body
