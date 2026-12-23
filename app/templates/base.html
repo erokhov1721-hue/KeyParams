@@ -350,6 +350,33 @@
       </div>
     </div>
     {% endif %}
+    {% if can_edit_pair_notes %}
+    {# Ручная правка пояснений «Сравнения двух объектов» (app/pair_notes.py)
+       — только для erokhov. Сам выбор «включено/выключено» хранится в
+       браузере; право на правку проверяет сервер. #}
+    <div class="settings-section">
+      <h3 class="settings-section-title">Редактор</h3>
+      <p class="settings-section-sub">
+        Ручная правка пояснений в «Сравнении двух объектов»: у пояснения появится
+        карандаш. Исправленный текст видят все и он идёт в Excel и PDF.
+      </p>
+      <label class="settings-switch">
+        <input type="checkbox" id="pair-notes-editor-toggle">
+        <span class="settings-switch-track" aria-hidden="true"></span>
+        <span>Редактор пояснений</span>
+      </label>
+      <script>
+        (function () {
+          var box = document.getElementById('pair-notes-editor-toggle');
+          try { box.checked = localStorage.getItem('pairNotesEditor') === '1'; } catch (e) {}
+          box.addEventListener('change', function () {
+            try { localStorage.setItem('pairNotesEditor', box.checked ? '1' : '0'); } catch (e) {}
+            document.dispatchEvent(new CustomEvent('pair-notes-editor', {detail: box.checked}));
+          });
+        })();
+      </script>
+    </div>
+    {% endif %}
     <div class="settings-section">
       <h3 class="settings-section-title">Тема оформления</h3>
       <p class="settings-section-sub">Список будет расти — пока можно выбрать из трёх.</p>

@@ -5512,3 +5512,84 @@ tbody .label-area.is-empty {
 .lbm-status-table td { vertical-align: top; }
 .lbm-status-table tr.lbm-status-empty td { color: var(--text-500); }
 .lbm-status-file + .lbm-status-file { margin-top: 2px; }
+
+/* Редактор пояснений «Сравнения двух объектов» (включается в «Настройках»). */
+.pair-note-block { position: relative; }
+.pair-note-content.is-manual { white-space: pre-line; }
+.pair-note-mark {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-600);
+  font-style: italic;
+}
+.pair-note-edit {
+  display: none;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-500);
+  cursor: pointer;
+}
+.pair-note-edit:hover { color: var(--text-100); background: var(--accent-dim); }
+.pair-analysis-table.notes-editor .pair-note-edit { display: inline-flex; }
+.pair-note-block.is-editing > .pair-note-content,
+.pair-note-block.is-editing > .pair-note-mark,
+.pair-note-block.is-editing > .pair-note-edit { display: none; }
+.pair-note-form textarea {
+  width: 100%;
+  min-width: 260px;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-800);
+  color: var(--text-100);
+  resize: vertical;
+}
+.pair-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pair-note-actions .btn { padding: 4px 10px; font-size: 12px; }
+.pair-note-status { font-size: 12px; color: var(--text-500); }
+
+/* Переключатель в «Настройках». */
+.settings-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--text-100);
+}
+.settings-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.settings-switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background .15s;
+}
+.settings-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-100);
+  transition: transform .15s;
+}
+.settings-switch input:checked + .settings-switch-track { background: var(--accent, #2dd4bf); }
+.settings-switch input:checked + .settings-switch-track::after { transform: translateX(16px); }
+.settings-switch input:focus-visible + .settings-switch-track { outline: 2px solid var(--accent, #2dd4bf); outline-offset: 2px; }

@@ -100,8 +100,9 @@ def build_workbook(result, conditions) -> bytes:
         for value in (row["diff_per_sqm"], row["volume_effect"], row["price_effect"]):
             _put(ws, row_index, col, value, NUMBER)
             col += 1
-        explanation = row["explanation"]
-        materials = lbm_compare.as_text(row.get("materials"))
+        notes = row.get("notes") or {}
+        explanation = notes.get("calc") or row["explanation"]
+        materials = notes.get("lbm") or lbm_compare.as_text(row.get("materials"))
         if materials:
             explanation += "\n\n" + materials
         _put(ws, row_index, explain_col, explanation, wrap=True)

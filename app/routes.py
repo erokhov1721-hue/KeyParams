@@ -9,14 +9,14 @@ from urllib.parse import quote, urlencode
 
 from flask import (
     Blueprint, Response, abort, current_app, redirect, render_template, request, send_file,
-    session, url_for,
+    jsonify, session, url_for,
 )
 
 from . import (
     auth, chart_render, comparison, corrections, cost_increase, estimate, estimate_sections,
     excel_report, finishing, lbm,
     extractors, history_check, investor_summary, kp_analysis, master_import, pair_analysis,
-    pair_excel, passport as passport_module, pdf_export, pdf_reader, predicted_increase, project_filter, storage, upload_guard, upload_log,
+    pair_excel, pair_notes, passport as passport_module, pdf_export, pdf_reader, predicted_increase, project_filter, storage, upload_guard, upload_log,
     workbook_cache,
 )
 from .document_reader import DocxReadError
@@ -106,6 +106,25 @@ def lbm_status_page():
         filled=sum(1 for row in rows if row["files"]),
         total=len(rows),
     )
+
+
+@bp.route("/compare/pair/note", methods=["POST"])
+def pair_note_save():
+    """Сохранить пояснение «Сравнения двух объектов», исправленное вручную
+    (пустой текст — вернуть автоматическое). Только редакторам; остальным —
+    «не найдено»."""
+    if not pair_notes.can_edit(session.get("user")):
+        abort(404)
+    data = request.get_json(silent=True) or {}
+    root = _projects_root()
+    slugs = set(storage.list_project_slugs(root))
+    obj, base = data.get("obj"), data.get("base")
+    key, mode = data.get("key"), data.get("mode")
+    if (obj not in slugs or base not in slugs or obj == base
+            or key not in estimate_sections.CATEGORY_KEYS or mode not in pair_notes.MODES):
+        return jsonify({"ok": False, "error": "Неверный запрос"}), 400
+    text = pair_notes.save(root, obj, base, key, mode, data.get("text"), session.get("user"))
+    return jsonify({"ok": True, "text": text})
 
 
 @bp.route("/logout", methods=["POST"])
@@ -220,6 +239,7 @@ def inject_sidebar_projects():
         "sidebar_completed": _project_completed_search_text(root, slugs),
         "sidebar_covers": {slug: _cover_version(root, slug) for slug in slugs},
         "can_read_upload_log": upload_log.can_read(session.get("user")),
+        "can_edit_pair_notes": pair_notes.can_edit(session.get("user")),
     }
 
 
@@ -790,6 +810,10 @@ def _pair_analysis_result():
             for slug in pair
         ]
         result = pair_analysis.build(*sides, work_keys=work_keys)
+        # Пояснения, исправленные вручную, — поверх автоматических.
+        notes = pair_notes.for_pair(root, obj, base)
+        for row in result["rows"]:
+            row["notes"] = notes.get(row["key"], {})
     choice = {
         "slugs": sorted(filters["slugs"], key=lambda slug: names[slug].lower()),
         "filters": filters,

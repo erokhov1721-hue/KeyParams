@@ -6027,3 +6027,45 @@ def test_pair_analysis_shows_lbm_of_one_object_when_nothing_is_shared(tmp_path):
     assert "Есть только у «ОбъектА»" in body
     assert "Применяемый материал" not in body
     assert "Одинаковых материалов в ЛБМ нет." in body
+
+
+def test_pair_analysis_explanation_edited_by_hand(tmp_path):
+    import io
+    import openpyxl
+
+    app = create_app(tmp_path)
+    client = app.test_client()
+    a, b = _pair_objects(tmp_path)
+    url = f"/compare/pair?obj={a}&base={b}"
+    note = {"obj": a, "base": b, "key": "roof", "mode": "calc",
+            "text": "Кровля дороже: у А\nинверсионная кровля."}
+
+    anonymous = client.post("/compare/pair/note", json=note)
+    with client.session_transaction() as sess:
+        sess["user"] = "someone"
+    other = client.post("/compare/pair/note", json=note)
+    other_page = client.get(url).get_data(as_text=True)
+    with client.session_transaction() as sess:
+        sess["user"] = "Erokhov"
+    page_before = client.get(url).get_data(as_text=True)
+    saved = client.post("/compare/pair/note", json=note)
+    bad = client.post("/compare/pair/note", json={**note, "key": "нет такого"})
+    page = client.get(url).get_data(as_text=True)
+    swapped = client.get(f"/compare/pair?obj={b}&base={a}").get_data(as_text=True)
+    xlsx = client.get(f"/compare/pair/xlsx?obj={a}&base={b}")
+    pdf = client.get(f"/compare/pair/pdf?obj={a}&base={b}")
+    client.post("/compare/pair/note", json={**note, "text": ""})
+    reverted = client.get(url).get_data(as_text=True)
+
+    assert anonymous.status_code == 404 and other.status_code == 404
+    assert "pair-note-edit" not in other_page and "Редактор пояснений" not in other_page
+    assert "pair-note-edit" in page_before and "Редактор пояснений" in page_before
+    assert saved.get_json() == {"ok": True, "text": note["text"]}
+    assert bad.status_code == 400
+    assert note["text"] in page and "исправлено вручную" in page
+    assert note["text"] not in swapped                    # только для этой пары в этом порядке
+    texts = [str(c.value) for row in openpyxl.load_workbook(io.BytesIO(xlsx.data)).active.iter_rows()
+             for c in row if c.value is not None]
+    assert note["text"] in texts
+    assert pdf.data.startswith(b"%PDF")
+    assert note["text"] not in reverted and "исправлено вручную" not in reverted
